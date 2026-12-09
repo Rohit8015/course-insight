@@ -1,0 +1,145 @@
+# Course: AI-Powered Consulting and Problem Solving (the demo course for this prototype).
+# Topics follow the session pairs in the course outline. Each topic may list:
+#   quiz       the quiz that tests it (blank if class work only)
+#   pending    true if not yet taught
+#   readings   title + url (url optional), shown on the student focus list
+#   keywords   used by keyword tagging when no AI is configured
+#   key_ideas  what the topic teaches; handed to the AI for recap plans
+# The `demo` block drives data_gen.py, which writes generated test data (no real students).
+
+code: INF557-PPM-022
+name: AI Powered Consulting and Problem Solving
+programme: PGPM Batch 22
+as_of: after Session 14 of 18
+sessions_done: 14
+sample_dir: data/sample
+upcoming: "Sessions 15–16 (business case, adoption and risk), group project, end-term worth 30%"
+
+topics:
+  - id: T1
+    short: Framing
+    name: Framing and structuring the problem
+    sessions: Sessions 1–2
+    quiz: Quiz 1
+    readings:
+      - {title: "What makes successful frameworks rise above the rest (MIT Sloan)", url: "https://sloanreview.mit.edu/article/what-makes-successful-frameworks-rise-above-the-rest/"}
+      - {title: "How to make an information request list", url: "https://wsbig4confidential.com/post/ir-l"}
+    keywords: [issue tree, mece, key question, framing, hypothesis, pyramid, minto, governing thought, stakeholder, seven-step]
+    key_ideas: [a SMART key question, MECE issue trees, hypothesis-driven problem solving, the pyramid principle and governing thought]
+  - id: T2
+    short: AI tools
+    name: AI tools, grounding and delegation
+    sessions: Sessions 3–4
+    quiz: Quiz 1
+    readings:
+      - {title: "Dell'Acqua et al. on the jagged frontier", url: "https://pubsonline.informs.org/doi/10.1287/orsc.2025.21838"}
+      - {title: "Google on Deep Research in Gemini", url: "https://support.google.com/gemini/answer/15719111"}
+    keywords: [ground, research tool, deep research, jagged, delegat, checkpoint]
+    key_ideas: [grounded versus open research tools, the jagged frontier of AI ability, writing a delegation brief, placing human checkpoints]
+  - id: T3
+    short: Coworkers
+    name: AI coworkers and consulting artefacts
+    sessions: Sessions 5–6
+    quiz: Quiz 1
+    readings:
+      - {title: "Building a Gem, a step by step guide", url: "https://felloai.com/gemini-gems/"}
+      - {title: "Coursiv on Gemini Canvas", url: "https://coursiv.io/blog/gemini-canvas"}
+    keywords: [gem, coworker, assistant, knowledge file, artefact, artifact]
+    key_ideas: [writing instructions for a Gem, choosing knowledge files, risks of unchecked client-facing artefacts, keeping the consultant in the loop]
+  - id: T4
+    short: Client tools
+    name: Client tools and surveys
+    sessions: Sessions 7–8
+    quiz: Quiz 2
+    readings:
+      - {title: "Google for Developers on Apps Script web apps", url: "https://developers.google.com/apps-script/guides/web"}
+      - {title: "Google Docs Editors Help on building forms", url: "https://support.google.com/docs/answer/16346789"}
+    keywords: [survey, form, apps script, opal, vibe, host, pitch]
+    key_ideas: [quality checks for AI-drafted surveys, choosing Apps Script or Opal for a client tool, hosting and sharing small tools, AI coaching for pitches]
+  - id: T5
+    short: Validation
+    name: Validating and evaluating AI outputs
+    sessions: Sessions 9–10
+    quiz: Quiz 2
+    readings:
+      - {title: "NIST on generative AI risks (AI 600-1)", url: "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf"}
+      - {title: "Zheng et al. on judging LLM outputs", url: "https://proceedings.neurips.cc/paper_files/paper/2023/hash/91f18a1287b398d378ef22505bf41832-Abstract.html"}
+    keywords: [validat, judge, rubric, test set, evaluat, rater, bias]
+    key_ideas: [a validation loop for AI figures, building a test set, rubrics and multiple raters, biases of LLM judges such as length and position bias]
+  - id: T6
+    short: Guardrails
+    name: Guardrails, law and prompting
+    sessions: Sessions 11–12
+    quiz: Quiz 2
+    readings:
+      - {title: "OWASP risks for language model applications", url: "https://www.bdemerson.com/article/owasp-llm-top-10"}
+      - {title: "PIB on the Indian data protection rules", url: "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf"}
+    keywords: [guardrail, data protection, law, owasp, prompt, copyright, disclos, untrusted]
+    key_ideas: [the guardrail domains and a control for each, data protection duties before sharing client data, prompt injection from untrusted content, copyright and disclosure, grounded prompting]
+  - id: T7
+    short: AI strategy
+    name: AI economics and client strategy
+    sessions: Sessions 13–14
+    quiz:
+    readings:
+      - {title: "Brynjolfsson, Li and Raymond on generative AI at work", url: "https://www.nber.org/papers/w31161"}
+      - {title: "Hyndman and Athanasopoulos on forecasting", url: "https://otexts.com/fpp3/"}
+    keywords: [pricing, hours, economics, use case, forecast, operating model]
+    key_ideas: [how AI changes consulting economics and pricing, choosing use cases, simple forecasting, the AI operating model]
+  - id: T8
+    short: Business case
+    name: Business case, adoption and risk
+    sessions: Sessions 15–16
+    quiz:
+    pending: true
+    readings:
+      - {title: "NIST AI risk management framework", url: "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf"}
+      - {title: "MIT CISR on guardrails and value tracking", url: "https://cisr.mit.edu/publication/2026_0901_AIRollerCoaster_ThorogoodReynoldsGill"}
+    keywords: [business case, adoption, change, roi, benefit, handover]
+    key_ideas: [building an AI business case, adoption and change, risk management, tracking benefits]
+
+assessments:
+  - {component: Class work (group), when: All sessions, weight: 20, status: Ongoing}
+  - {component: Quiz 1, when: After Session 6, weight: 10, status: Done}
+  - {component: Quiz 2, when: After Session 12, weight: 10, status: Done}
+  - {component: Group project, when: Sessions 17–18, weight: 30, status: Upcoming}
+  - {component: End term, when: End-term week, weight: 30, status: Upcoming}
+
+# Generated test data (data_gen.py). Difficulty > 0 means easier; topics listed here get class work.
+demo:
+  seed: 22105
+  students: 60
+  teams: 12
+  untagged: [Q2-02, Q2-07, Q2-09, Q2-11]
+  difficulty: {T1: 0.45, T2: 0.10, T3: 0.30, T4: 0.20, T5: -0.55, T6: -0.30, T7: 0.05}
+  questions:
+    - [Quiz 1, T1, "Rewrite 'Kaveri's sales are falling' as a SMART key question for the engagement."]
+    - [Quiz 1, T1, "Which branch breaks the MECE rule in this issue tree for Kaveri's margin decline?"]
+    - [Quiz 1, T1, "In the seven-step problem solving model, which step follows building the issue tree?"]
+    - [Quiz 1, T1, "Turn three findings on dealer churn into one governing thought using Minto's pyramid."]
+    - [Quiz 1, T1, "Who is the sponsor and who are the key stakeholders named in the Kaveri engagement letter?"]
+    - [Quiz 1, T2, "Which research tool grounds its answers only in the documents you upload?"]
+    - [Quiz 1, T2, "Give one task on the jagged frontier where AI is likely to mislead a consultant."]
+    - [Quiz 1, T2, "What should a delegation brief to an AI coworker contain?"]
+    - [Quiz 1, T2, "Where would you place a human checkpoint when delegating market research to Deep Research?"]
+    - [Quiz 1, T2, "Why does grounding decide how much you should trust an AI research answer?"]
+    - [Quiz 1, T3, "Write the instructions for a Gem that drafts a stakeholder map from interview notes."]
+    - [Quiz 1, T3, "Which knowledge files would you attach to a Gem that drafts issue trees for Kaveri?"]
+    - [Quiz 1, T3, "Name two risks of letting an AI coworker write client-facing artefacts unchecked."]
+    - [Quiz 1, T3, "How would you get an AI assistant to draw a hypothesis tree you can edit?"]
+    - [Quiz 1, T3, "What does 'consultant in the loop' mean for an artefact factory?"]
+    - [Quiz 2, T4, "List three quality checks for an AI-drafted client survey before you send it."]
+    - [Quiz 2, T4, "When would you build a client tool in Apps Script rather than Opal?"]
+    - [Quiz 2, T4, "How would you host and share a small calculator you vibe-coded for Kaveri's dealers?"]
+    - [Quiz 2, T4, "Which Google Form question type best captures dealer satisfaction on a scale?"]
+    - [Quiz 2, T4, "What feedback would you ask a live AI coach for during a pitch rehearsal?"]
+    - [Quiz 2, T5, "An LLM judge scores two consultant answers. Name two biases that could distort its scores."]
+    - [Quiz 2, T5, "Describe the validation loop for a market-size figure produced by AI."]
+    - [Quiz 2, T5, "How would you validate an AI output when there is no source to check against?"]
+    - [Quiz 2, T5, "What goes into a consulting test set for an AI assistant?"]
+    - [Quiz 2, T5, "How do rubrics and multiple raters make AI evaluation more reliable?"]
+    - [Quiz 2, T6, "Under India's data protection rules, what must Kaveri do before sending customer data to an outside AI tool?"]
+    - [Quiz 2, T6, "Name the four guardrail domains and one control for each."]
+    - [Quiz 2, T6, "Which OWASP risk applies when a client chatbot reads untrusted web pages?"]
+    - [Quiz 2, T6, "Who owns an AI-generated report under current copyright guidance, and what must be disclosed?"]
+    - [Quiz 2, T6, "Rewrite this prompt so the answer is grounded in the attached dealer data."]

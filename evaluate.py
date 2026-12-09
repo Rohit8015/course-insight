@@ -13,14 +13,17 @@ scored on properties a person can check:
 
 Results are appended to eval/results.csv, one row per output.
 
-Run:  python evaluate.py --provider Gemini --runs 5      (key from GEMINI_API_KEY)
+Run:  python evaluate.py --provider Gemini --runs 5      (key from .streamlit/secrets.toml or GEMINI_API_KEY)
       python evaluate.py --provider Claude --runs 5      (key from ANTHROPIC_API_KEY)
       python evaluate.py --provider None                 (rule-based baseline, no key needed)
+Options: --pause seconds between calls (default 7, for free-tier limits), --retries after a rate limit,
+         --course <code> to evaluate another course from courses/.
 """
 from __future__ import annotations
 import argparse
 import re
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -28,32 +31,45 @@ import pandas as pd
 
 import analytics as A
 import prompts as P
-from config import TOPIC_BY_ID
+from config import Course, load_course
 from llm import DEFAULT_MODELS, LLM, LLMError, key_from_env, local_secrets
 
 ROOT = Path(__file__).parent
-SAMPLE = ROOT / "data" / "sample"
 RESULTS = ROOT / "eval" / "results.csv"
 CHECKS = ["numbers_ok", "topic_named", "first_name", "no_comparison", "no_names", "reading_named"]
 COMPARISON = re.compile(r"\bclass average|\bthe class\b|\bclassmates?\b|\bpeers?\b|\bother students\b|\bcohort\b", re.I)
 
 
-def _topic_terms(tid: str) -> list[str]:
-    return [TOPIC_BY_ID[tid]["name"], TOPIC_BY_ID[tid]["short"]]
+def _topic_terms(course: Course, tid: str) -> list[str]:
+    t = course.topic_by_id[tid]
+    return [t["name"], t["short"]]
 
 
-def build_cases(data: dict | None = None) -> list[dict]:
-    data = data or A.load_folder(SAMPLE)
+def _demo_tags(course: Course) -> dict[str, str]:
+    """The true topics of the questions the test data leaves untagged (from the course's demo block)."""
+    counters, tags = {}, {}
+    untagged = set(course.demo.get("untagged", []))
+    for quiz, topic, _ in course.demo.get("questions", []):
+        counters[quiz] = counters.get(quiz, 0) + 1
+        qid = f"Q{quiz[-1]}-{counters[quiz]:02d}"
+        if qid in untagged:
+            tags[qid] = topic
+    return tags
+
+
+def build_cases(data: dict | None = None, course: Course | None = None) -> list[dict]:
+    C = course or load_course()
+    data = data or A.load_folder(C.sample_dir)
     cases = []
-    all_tags = {"Q2-02": "T4", "Q2-07": "T5", "Q2-09": "T5", "Q2-11": "T6"}
+    all_tags = _demo_tags(C)
     for name, tags, rules in [("base", {}, {}), ("tagged", all_tags, {}), ("strict", {}, {"weak_below": 55, "target": 80})]:
-        res = A.compute(data, tags, rules)
+        res = A.compute(data, tags, rules, course=C)
         cases.append({"case_id": f"faculty-{name}", "kind": "faculty", "system": P.FACULTY_SYSTEM,
                       "facts": A.cohort_facts(res), "rule_text": A.faculty_summary_rule(res),
-                      "expect": {"topic": _topic_terms(A.weakest_topics(res)[0]),
+                      "expect": {"topic": _topic_terms(C, A.weakest_topics(res)[0]),
                                  "names": res.students["name"].tolist()}})
 
-    res = A.compute(data)
+    res = A.compute(data, course=C)
     flagged = res.flagged["student_id"].head(2).tolist()
     others = res.students.loc[~res.students["flag"], "student_id"].head(2).tolist()
     for sid in flagged + others:
@@ -63,14 +79,14 @@ def build_cases(data: dict | None = None) -> list[dict]:
             cases.append({"case_id": f"student-{sid}-{'compare' if compare else 'own'}", "kind": "student",
                           "system": P.STUDENT_SYSTEM, "facts": facts,
                           "rule_text": A.student_summary_rule(res, sid, compare=compare),
-                          "expect": {"topic": _topic_terms(f[0]["topic_id"]) if f else None,
+                          "expect": {"topic": _topic_terms(C, f[0]["topic_id"]) if f else None,
                                      "first_name": facts["first_name"], "no_comparison": not compare}})
 
     for tid in A.weakest_topics(res, n=2):
         facts = A.recap_facts(res, tid)
         cases.append({"case_id": f"recap-{tid}", "kind": "recap", "system": P.RECAP_SYSTEM, "facts": facts,
                       "rule_text": A.recap_rule(facts),
-                      "expect": {"topic": _topic_terms(tid), "readings": facts["readings"]}})
+                      "expect": {"topic": _topic_terms(C, tid), "readings": facts["readings"]}})
     return cases
 
 
@@ -102,22 +118,54 @@ def score(case: dict, text: str) -> dict:
     return out
 
 
-def run(cases: list[dict], llm: LLM | None = None, runs: int = 3) -> pd.DataFrame:
-    """Run every case `runs` times through the model (or once through the rules if no model)."""
+def _is_rate_limit(e: Exception) -> bool:
+    msg = str(e)
+    return "429" in msg or "RESOURCE_EXHAUSTED" in msg or "rate limit" in msg.lower() or "rate_limit" in msg
+
+
+def _retry_delay(e: Exception, attempt: int) -> float:
+    """Seconds to wait after a rate-limit error: the delay the API asks for if it says, else a growing backoff."""
+    m = re.search(r"retry(?:Delay'?:\s*'|\s+in\s+)([\d.]+)s", str(e), flags=re.I)
+    return min(float(m.group(1)) + 1, 90) if m else min(20 * attempt, 90)
+
+
+def run(cases: list[dict], llm: LLM | None = None, runs: int = 3, pause: float = 0.0, retries: int = 3,
+        sleep=time.sleep, log=None) -> pd.DataFrame:
+    """Run every case `runs` times through the model (or once through the rules if no model).
+
+    `pause` seconds are left between model calls to stay under free-tier rate limits. A call that hits a
+    rate limit is retried up to `retries` times after the delay the API asks for. Other errors are recorded.
+    """
     use_ai = llm is not None and llm.available
     stamp = datetime.now().isoformat(timespec="seconds")
-    rows = []
+    rows, calls = [], 0
     for case in cases:
         for i in range(1, (runs if use_ai else 1) + 1):
             row = {"run_at": stamp, "provider": llm.provider if use_ai else "Rules",
                    "model": llm.model if use_ai else "", "case_id": case["case_id"], "kind": case["kind"], "run": i}
-            try:
-                text = (llm.complete(case["system"], P.facts_block(case["facts"]),
-                                     max_tokens=900 if case["kind"] == "recap" else 600)
-                        if use_ai else case["rule_text"])
-                row.update(score(case, text), error="", text=text)
-            except LLMError as e:
-                row.update({c: None for c in CHECKS}, unsupported="", passed=False, error=str(e)[:200], text="")
+            if not use_ai:
+                rows.append({**row, **score(case, case["rule_text"]), "error": "", "text": case["rule_text"]})
+                continue
+            for attempt in range(1, retries + 2):
+                if calls and pause:
+                    sleep(pause)
+                calls += 1
+                try:
+                    text = llm.complete(case["system"], P.facts_block(case["facts"]),
+                                        max_tokens=900 if case["kind"] == "recap" else 600)
+                    row.update(score(case, text), error="", text=text)
+                    break
+                except LLMError as e:
+                    if _is_rate_limit(e) and attempt <= retries:
+                        wait = _retry_delay(e, attempt)
+                        if log:
+                            log(f"  rate limit on {case['case_id']}, waiting {wait:.0f}s (retry {attempt} of {retries})")
+                        sleep(wait)
+                        continue
+                    row.update({c: None for c in CHECKS}, unsupported="", passed=False, error=str(e)[:200], text="")
+                    break
+            if log:
+                log(f"{case['case_id']} run {i}: " + ("error" if row.get("error") else "passed" if row["passed"] else "failed"))
             rows.append(row)
     return pd.DataFrame(rows)
 
@@ -146,6 +194,10 @@ def main(argv=None) -> int:
     ap.add_argument("--model", default="")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--out", default=str(RESULTS))
+    ap.add_argument("--pause", type=float, default=7.0,
+                    help="seconds between model calls (default 7, under the Gemini free tier's 10 calls a minute)")
+    ap.add_argument("--retries", type=int, default=3, help="retries after a rate-limit error (default 3)")
+    ap.add_argument("--course", default=None, help="course code from courses/ (default: the default course)")
     a = ap.parse_args(argv)
     llm = None
     if a.provider != "None":
@@ -154,8 +206,9 @@ def main(argv=None) -> int:
             print(f"No key found for {a.provider}. Add it to .streamlit/secrets.toml or set it as an "
                   "environment variable, or use --provider None.")
             return 1
-    cases = build_cases()
-    df = run(cases, llm, a.runs)
+    course = load_course(a.course) if a.course else load_course()
+    cases = build_cases(course=course)
+    df = run(cases, llm, a.runs, pause=a.pause if llm else 0, retries=a.retries, log=print if llm else None)
     path = save(df, Path(a.out))
     s = summarise(df)
     print(s.drop(columns="last_run").to_string(index=False))

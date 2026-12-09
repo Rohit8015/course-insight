@@ -18,14 +18,18 @@ QA_SYSTEM = ("You answer an instructor's questions about their class. " + GROUND
              " Answer in at most 5 sentences. Name students only if the facts list them. If asked to change grades or "
              "contact students, explain that the tool only informs the instructor's own decision.")
 
-RECAP_SYSTEM = ("You help a business-school instructor plan a short recap of a topic the class found hard. " + GROUNDING +
-                " Write a numbered Markdown list with exactly one item per block in `blocks`, in order, each starting "
-                "with the block's part in bold and its minutes, e.g. '**Hook** (2 min).' Use the minutes given; do not "
-                "change them or add blocks. Under 170 words in total. Use the class numbers to motivate the hook, give "
-                "one concrete activity for the practice block, and name the readings by title in the last block. "
-                "No student names, no new facts about the course.")
+RECAP_SYSTEM = ("You help a business-school instructor plan a short recap of a topic the class found hard. "
+                "Numbers: use ONLY numbers that appear in the JSON facts; never invent, estimate or recalculate one, and "
+                "apart from the list numbering write no other digits anywhere (no figures inside examples; say 'a large "
+                "share', not a number). Teaching content: you may use your subject knowledge to teach the topic's `key_ideas`, with one "
+                "concrete worked example and one practice question students can answer in pairs, but do not state "
+                "anything about this class beyond the facts. "
+                "Write a numbered Markdown list with exactly one item per entry in `blocks`, in order, each starting with "
+                "the block's `part` in bold and its minutes, e.g. '**Hook: show where the class stands** (2 min).' Use the "
+                "minutes given; do not change them or add blocks. Under 200 words. Use the class numbers in the hook and "
+                "name the readings by title in the last block. No student names.")
 
-MAPPING_SYSTEM = ("You tag quiz questions to the topics of an MBA course on AI-powered consulting. Pick exactly one topic id "
+MAPPING_SYSTEM = ("You tag quiz questions to the topics of a business-school course. Pick exactly one topic id "
                   "per question from the list. Be honest about confidence.")
 
 

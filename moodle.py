@@ -26,7 +26,7 @@ import re
 import pandas as pd
 
 from analytics import REQUIRED, DataError
-from config import TOPIC_BY_ID
+from config import Course, load_course
 
 QCOL = re.compile(r"^Q\.\s*(\d+)\s*/\s*([\d.,]+)\s*$")
 ITEM = re.compile(r"^(?P<kind>[^:]+):\s*(?P<name>.+?)\s*\((?P<disp>Real|Percentage|Letter)\)\s*$")
@@ -136,16 +136,18 @@ def parse_quiz(df: pd.DataFrame, assessment: str):
     return questions, resp[["student_id", "question_id", "marks"]], students, notes
 
 
-def item_topic(name: str) -> str | None:
-    m = re.search(r"\b(T\d+)\b", name)
-    if m and m.group(1) in TOPIC_BY_ID:
-        return m.group(1)
+def item_topic(name: str, course: Course | None = None) -> str | None:
+    """Topic named in a grade item: the topic id as a word (T3), else its short name if exactly one matches."""
+    topics = (course or load_course()).topic_by_id
+    for tid in topics:
+        if re.search(rf"\b{re.escape(tid)}\b", name):
+            return tid
     low = name.lower()
-    hits = [tid for tid, t in TOPIC_BY_ID.items() if re.search(rf"\b{re.escape(t['short'].lower())}\b", low)]
+    hits = [tid for tid, t in topics.items() if re.search(rf"\b{re.escape(t['short'].lower())}\b", low)]
     return hits[0] if len(hits) == 1 else None
 
 
-def parse_gradebook(df: pd.DataFrame, out_of: float = 10.0):
+def parse_gradebook(df: pd.DataFrame, course: Course | None = None, out_of: float = 10.0):
     """Gradebook export -> (classwork, students, notes). Real values are read as marks out of `out_of`."""
     df = _clean(df)
     df["student_id"] = _ids(df)
@@ -155,7 +157,7 @@ def parse_gradebook(df: pd.DataFrame, out_of: float = 10.0):
         m = ITEM.match(c)
         if not m or m.group("kind").strip().lower() in ("quiz", "course total"):
             continue
-        tid = item_topic(m.group("name"))
+        tid = item_topic(m.group("name"), course)
         if not tid:
             skipped.append(m.group("name"))
             continue
@@ -173,7 +175,7 @@ def parse_gradebook(df: pd.DataFrame, out_of: float = 10.0):
         notes.append("Gradebook: late submissions are not in the gradebook export, so submitted_late is 0 for everyone")
     else:
         cw = None
-        notes.append("Gradebook: no grade item names a topic (T1..T8 or a topic's short name), so there is no class work")
+        notes.append("Gradebook: no grade item names a topic (its id such as T3, or its short name), so there is no class work")
     team = _team(df)
     if team is None:
         notes.append("Gradebook: no Group column, so teams are unknown")
@@ -182,7 +184,7 @@ def parse_gradebook(df: pd.DataFrame, out_of: float = 10.0):
     return cw, students, notes
 
 
-def convert(files: list[tuple[str, pd.DataFrame]]) -> tuple[dict[str, pd.DataFrame], list[dict]]:
+def convert(files: list[tuple[str, pd.DataFrame]], course: Course | None = None) -> tuple[dict[str, pd.DataFrame], list[dict]]:
     """Moodle downloads (file name, DataFrame read with dtype=str) -> (five-file data, report notes)."""
     notes: list[str] = []
     questions, responses, roster, data = [], [], [], {}
@@ -198,7 +200,7 @@ def convert(files: list[tuple[str, pd.DataFrame]]) -> tuple[dict[str, pd.DataFra
             notes.extend(n)
             notes.append(f"{fname}: read as the {quiz} Grades report ({len(q)} questions, {s.shape[0]} students)")
         elif kind == "gradebook":
-            cw, s, n = parse_gradebook(df)
+            cw, s, n = parse_gradebook(df, course)
             if cw is not None:
                 data["classwork"] = cw
             roster.insert(0, s)  # the gradebook roster wins

@@ -1,58 +1,25 @@
-"""Course configuration for the Course Insight prototype.
+"""Configuration for the Course Insight prototype.
 
-Everything specific to one course lives here: its topics (session pairs), the readings
-linked from the student focus list, the assessment plan, and the rules behind mastery
-and support flags. To pilot on another course, edit this file and supply that course's
-CSV exports (see README.md).
+Course data lives in courses/<code>.yaml: topics (with readings, keywords and key ideas), the
+assessment plan and the spec for generated test data. To pilot on another course, add a YAML file
+there and supply that course's CSV or Moodle exports (see README.md). It appears in the course
+selector automatically.
+
+The rules behind mastery, support flags and the recap plan are shared by all courses and live
+here, so every number and flag can be explained. A course may override any rule with a `rules:`
+block in its YAML file.
 """
+from __future__ import annotations
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 
-COURSE = {
-    "name": "AI Powered Consulting and Problem Solving",
-    "code": "INF557-PPM-022",
-    "programme": "PGPM Batch 22",
-    "as_of": "after Session 14 of 18",
-    "sessions_done": 14,
-}
+import yaml
 
-# Topics follow the session pairs in the course outline.
-TOPICS = [
-    {"id": "T1", "short": "Framing", "name": "Framing and structuring the problem", "sessions": "Sessions 1–2", "quiz": "Quiz 1",
-     "readings": [("What makes successful frameworks rise above the rest (MIT Sloan)", "https://sloanreview.mit.edu/article/what-makes-successful-frameworks-rise-above-the-rest/"),
-                  ("How to make an information request list", "https://wsbig4confidential.com/post/ir-l")]},
-    {"id": "T2", "short": "AI tools", "name": "AI tools, grounding and delegation", "sessions": "Sessions 3–4", "quiz": "Quiz 1",
-     "readings": [("Dell'Acqua et al. on the jagged frontier", "https://pubsonline.informs.org/doi/10.1287/orsc.2025.21838"),
-                  ("Google on Deep Research in Gemini", "https://support.google.com/gemini/answer/15719111")]},
-    {"id": "T3", "short": "Coworkers", "name": "AI coworkers and consulting artefacts", "sessions": "Sessions 5–6", "quiz": "Quiz 1",
-     "readings": [("Building a Gem, a step by step guide", "https://felloai.com/gemini-gems/"),
-                  ("Coursiv on Gemini Canvas", "https://coursiv.io/blog/gemini-canvas")]},
-    {"id": "T4", "short": "Client tools", "name": "Client tools and surveys", "sessions": "Sessions 7–8", "quiz": "Quiz 2",
-     "readings": [("Google for Developers on Apps Script web apps", "https://developers.google.com/apps-script/guides/web"),
-                  ("Google Docs Editors Help on building forms", "https://support.google.com/docs/answer/16346789")]},
-    {"id": "T5", "short": "Validation", "name": "Validating and evaluating AI outputs", "sessions": "Sessions 9–10", "quiz": "Quiz 2",
-     "readings": [("NIST on generative AI risks (AI 600-1)", "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf"),
-                  ("Zheng et al. on judging LLM outputs", "https://proceedings.neurips.cc/paper_files/paper/2023/hash/91f18a1287b398d378ef22505bf41832-Abstract.html")]},
-    {"id": "T6", "short": "Guardrails", "name": "Guardrails, law and prompting", "sessions": "Sessions 11–12", "quiz": "Quiz 2",
-     "readings": [("OWASP risks for language model applications", "https://www.bdemerson.com/article/owasp-llm-top-10"),
-                  ("PIB on the Indian data protection rules", "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf")]},
-    {"id": "T7", "short": "AI strategy", "name": "AI economics and client strategy", "sessions": "Sessions 13–14", "quiz": None,
-     "readings": [("Brynjolfsson, Li and Raymond on generative AI at work", "https://www.nber.org/papers/w31161"),
-                  ("Hyndman and Athanasopoulos on forecasting", "https://otexts.com/fpp3/")]},
-    {"id": "T8", "short": "Business case", "name": "Business case, adoption and risk", "sessions": "Sessions 15–16", "quiz": None, "pending": True,
-     "readings": [("NIST AI risk management framework", "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf"),
-                  ("MIT CISR on guardrails and value tracking", "https://cisr.mit.edu/publication/2026_0901_AIRollerCoaster_ThorogoodReynoldsGill")]},
-]
-TOPIC_BY_ID = {t["id"]: t for t in TOPICS}
-ASSESSED = [t for t in TOPICS if not t.get("pending")]
+ROOT = Path(__file__).parent
+COURSES_DIR = ROOT / "courses"
+DEFAULT_COURSE = "INF557-PPM-022"
 
-ASSESSMENTS = [
-    ("Class work (group)", "All sessions", 20, "Ongoing"),
-    ("Quiz 1", "After Session 6", 10, "Done"),
-    ("Quiz 2", "After Session 12", 10, "Done"),
-    ("Group project", "Sessions 17–18", 30, "Upcoming"),
-    ("End term", "End-term week", 30, "Upcoming"),
-]
-
-# Rules. Kept explicit so every number and flag can be explained.
 RULES = {
     "quiz_weight": 0.75,          # share of topic mastery from quiz questions (rest from class work)
     "weak_below": 50,             # a topic score under this is weak ...
@@ -77,3 +44,96 @@ RECAP_BLOCKS = [
     ("Quick practice in pairs", 3),
     ("Close: point to the readings", 1),
 ]
+
+
+class CourseError(ValueError):
+    pass
+
+
+@dataclass(frozen=True, eq=False)
+class Course:
+    code: str
+    info: dict                     # name, code, programme, as_of, sessions_done
+    topics: list[dict]             # id, short, name, sessions, quiz, pending, readings [(title, url)], keywords, key_ideas
+    assessments: list[tuple]       # (component, when, weight %, status)
+    rules: dict
+    recap_blocks: list[tuple]
+    upcoming: str
+    sample_dir: Path
+    demo: dict = field(default_factory=dict)
+
+    @property
+    def topic_by_id(self) -> dict[str, dict]:
+        return {t["id"]: t for t in self.topics}
+
+    @property
+    def assessed(self) -> list[dict]:
+        return [t for t in self.topics if not t.get("pending")]
+
+    @property
+    def next_topic(self) -> dict | None:
+        return next((t for t in self.topics if t.get("pending")), None)
+
+    @property
+    def next_sessions(self) -> str:
+        t = self.next_topic
+        return f"{t['sessions']}: {t['name']}" if t else "the rest of the course"
+
+    @property
+    def keywords(self) -> dict[str, list[str]]:
+        return {t["id"]: [k.lower() for k in t.get("keywords", [])] for t in self.topics}
+
+    @property
+    def moodle_sample_dir(self) -> Path:
+        return self.sample_dir.parent / "sample_moodle"
+
+    @property
+    def tags_file(self) -> Path:
+        return ROOT / "data" / "tags" / f"{self.code}.csv"
+
+    @property
+    def label(self) -> str:
+        return f"{self.code} · {self.info['name']}"
+
+
+def list_courses() -> list[str]:
+    """Course codes with a YAML file in courses/, default course first."""
+    codes = sorted(p.stem for p in COURSES_DIR.glob("*.yaml"))
+    return sorted(codes, key=lambda c: c != DEFAULT_COURSE)
+
+
+@lru_cache(maxsize=None)
+def load_course(code: str = DEFAULT_COURSE) -> Course:
+    path = COURSES_DIR / f"{code}.yaml"
+    if not path.exists():
+        raise CourseError(f"No course file {path.name} in courses/")
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    for key in ("name", "topics"):
+        if not raw.get(key):
+            raise CourseError(f"{path.name} needs a '{key}' entry")
+    topics = []
+    for t in raw["topics"]:
+        missing = {"id", "short", "name", "sessions"} - set(t)
+        if missing:
+            raise CourseError(f"{path.name}: topic {t.get('id', '?')} is missing {', '.join(sorted(missing))}")
+        topics.append({**t, "quiz": t.get("quiz") or None, "pending": bool(t.get("pending")),
+                       "readings": [(r["title"], r.get("url") or "") for r in t.get("readings", [])],
+                       "keywords": t.get("keywords") or [], "key_ideas": t.get("key_ideas") or []})
+    info = {"name": raw["name"], "code": raw.get("code", code), "programme": raw.get("programme", ""),
+            "as_of": raw.get("as_of", ""), "sessions_done": raw.get("sessions_done")}
+    assessments = [(a["component"], a.get("when", ""), a.get("weight", 0), a.get("status", ""))
+                   for a in raw.get("assessments", [])]
+    blocks = [tuple(b) for b in raw["recap_blocks"]] if raw.get("recap_blocks") else RECAP_BLOCKS
+    return Course(code=code, info=info, topics=topics, assessments=assessments,
+                  rules={**RULES, **(raw.get("rules") or {})}, recap_blocks=blocks,
+                  upcoming=raw.get("upcoming", ""), sample_dir=ROOT / raw.get("sample_dir", f"data/{code}/sample"),
+                  demo=raw.get("demo") or {})
+
+
+# Shortcuts for the default course, for scripts and tests.
+_DEFAULT = load_course(DEFAULT_COURSE)
+COURSE = _DEFAULT.info
+TOPICS = _DEFAULT.topics
+TOPIC_BY_ID = _DEFAULT.topic_by_id
+ASSESSED = _DEFAULT.assessed
+ASSESSMENTS = _DEFAULT.assessments

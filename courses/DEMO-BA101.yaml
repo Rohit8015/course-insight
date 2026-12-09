@@ -1,0 +1,104 @@
+# A second, made-up course to show multi-course support. All of its data is generated test data.
+# Same format as INF557-PPM-022.yaml (see the notes at the top of that file).
+
+code: DEMO-BA101
+name: Business Analytics Fundamentals (demo course)
+programme: Demo course, test data only
+as_of: after Session 10 of 12
+sessions_done: 10
+sample_dir: data/DEMO-BA101/sample
+upcoming: "Sessions 11–12 (analytics storytelling), final project, end-term worth 30%"
+
+# Course-level overrides of config.RULES. Fewer sessions so far, so lower pre-read thresholds.
+rules:
+  preread_low: 6
+  preread_very_low: 4
+  preread_good: 8
+
+topics:
+  - id: B1
+    short: Describing data
+    name: Data types and descriptive statistics
+    sessions: Sessions 1–2
+    quiz: Quiz 1
+    readings:
+      - {title: "OpenIntro Statistics, chapters 1 and 2", url: "https://www.openintro.org/book/os/"}
+    keywords: [mean, median, variance, distribution, skew, outlier, descriptive]
+    key_ideas: [types of data, centre and spread, reading a distribution, spotting outliers]
+  - id: B2
+    short: Visualising
+    name: Visualising data for decisions
+    sessions: Sessions 3–4
+    quiz: Quiz 1
+    readings:
+      - {title: "Wilke, Fundamentals of Data Visualization", url: "https://clauswilke.com/dataviz/"}
+    keywords: [chart, visual, axis, colour, color, dashboard, plot]
+    key_ideas: [matching chart type to the question, honest axes, using colour sparingly, one message per chart]
+  - id: B3
+    short: Regression
+    name: Regression and drivers
+    sessions: Sessions 5–6
+    quiz: Quiz 2
+    readings:
+      - {title: "James et al., An Introduction to Statistical Learning, chapter 3", url: "https://www.statlearning.com/"}
+    keywords: [regression, coefficient, driver, predictor, residual, correlation]
+    key_ideas: [reading a coefficient, correlation versus causation, residuals, choosing predictors]
+  - id: B4
+    short: Experiments
+    name: Experiments and A/B tests
+    sessions: Sessions 7–8
+    quiz: Quiz 2
+    readings:
+      - {title: "Course notes on designing A/B tests"}
+    keywords: [experiment, a/b, control, treatment, randomis, randomiz, significance]
+    key_ideas: [control and treatment groups, randomisation, sample size, practical versus statistical significance]
+  - id: B5
+    short: Forecasting
+    name: Forecasting
+    sessions: Sessions 9–10
+    quiz:
+    readings:
+      - {title: "Hyndman and Athanasopoulos, Forecasting: Principles and Practice", url: "https://otexts.com/fpp3/"}
+    keywords: [forecast, trend, season, time series, horizon]
+    key_ideas: [trend and seasonality, simple benchmark forecasts, forecast error, choosing a horizon]
+  - id: B6
+    short: Storytelling
+    name: Analytics storytelling
+    sessions: Sessions 11–12
+    quiz:
+    pending: true
+    readings:
+      - {title: "Course notes on structuring an analytics story"}
+    keywords: [story, narrative, audience, recommendation]
+    key_ideas: [starting from the decision, one message per slide, from finding to recommendation]
+
+assessments:
+  - {component: Class work (group), when: All sessions, weight: 20, status: Ongoing}
+  - {component: Quiz 1, when: After Session 4, weight: 10, status: Done}
+  - {component: Quiz 2, when: After Session 8, weight: 10, status: Done}
+  - {component: Final project, when: Sessions 11–12, weight: 30, status: Upcoming}
+  - {component: End term, when: End-term week, weight: 30, status: Upcoming}
+
+demo:
+  seed: 101
+  students: 40
+  teams: 8
+  untagged: [Q1-03, Q2-06]
+  difficulty: {B1: 0.40, B2: 0.25, B3: -0.50, B4: -0.20, B5: 0.00}
+  questions:
+    - [Quiz 1, B1, "A sales column has a few very large orders. Should you report the mean or the median, and why?"]
+    - [Quiz 1, B1, "What does a large standard deviation in delivery times tell a store manager?"]
+    - [Quiz 1, B1, "Is customer satisfaction on a 1 to 5 scale nominal, ordinal or interval data?"]
+    - [Quiz 1, B1, "How would you check a monthly revenue series for outliers before reporting it?"]
+    - [Quiz 1, B2, "Which chart best compares sales across six regions?"]
+    - [Quiz 1, B2, "Why can a bar chart with a truncated y axis mislead a reader?"]
+    - [Quiz 1, B2, "When is a line chart better than a bar chart?"]
+    - [Quiz 1, B2, "How would you use colour to highlight one region on a dashboard?"]
+    - [Quiz 2, B3, "A regression of sales on ad spend has a coefficient of 2. What does it mean?"]
+    - [Quiz 2, B3, "Why does a strong correlation between two metrics not prove one drives the other?"]
+    - [Quiz 2, B3, "What does a pattern in the residuals tell you about a regression model?"]
+    - [Quiz 2, B3, "Which predictors would you try first to explain store footfall?"]
+    - [Quiz 2, B4, "Why must users be randomised between the control and treatment groups?"]
+    - [Quiz 2, B4, "An A/B test shows a small but significant lift. Should the team launch?"]
+    - [Quiz 2, B4, "What happens to an experiment if the sample is too small?"]
+    - [Quiz 2, B4, "Name one way an A/B test on a website can be contaminated."]

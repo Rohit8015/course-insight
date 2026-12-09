@@ -16,16 +16,14 @@ import analytics as A
 import evaluate as E
 import moodle as M
 import prompts as P
-from config import ASSESSMENTS, COURSE, RECAP_BLOCKS, RULES, TOPIC_BY_ID, TOPICS
+import report
+from config import DEFAULT_COURSE, CourseError, list_courses, load_course
 from llm import DEFAULT_MODELS, LLM, LLMError, key_from_env
 
 st.set_page_config(page_title="Course Insight", page_icon="📊", layout="wide")
 ACC, INK, MUTED = "#ff4a1c", "#141110", "#8c8480"
 HEAT = [[0, ACC], [0.45, "#ffb199"], [0.7, "#fbe9e3"], [1, "#ffffff"]]
 HERE = Path(__file__).parent
-SAMPLE = HERE / "data" / "sample"
-SAMPLE_MOODLE = HERE / "data" / "sample_moodle"
-TAGS_FILE = HERE / "data" / "tags.csv"
 PAGES = ["Faculty dashboard", "Student view", "Topic mapping", "Ask about the class", "How it works"]
 ROLE_PAGES = {"Faculty": PAGES, "Student": ["Student view", "How it works"]}
 SOURCES = ["Sample data", "Upload five CSV files", "Upload Moodle exports"]
@@ -38,19 +36,37 @@ ss.setdefault("chat", [])
 ss.setdefault("student", None)
 ss.setdefault("map_rows", None)
 ss.setdefault("loaded", None)
-if "tags" not in ss:
-    ss.tags = A.load_tags(TAGS_FILE)   # confirmed tags survive a restart
-for k, v in {"role": "Faculty", "source": SOURCES[0], "moodle_sample": True, "compare": False,
-             "rule_target": RULES["target"], "rule_weak_below": RULES["weak_below"],
-             "rule_preread_very_low": RULES["preread_very_low"]}.items():
+COURSES = list_courses()
+if ss.get("course_code") not in COURSES:
+    ss.course_code = DEFAULT_COURSE if DEFAULT_COURSE in COURSES else COURSES[0]
+RULE_KEYS = {"rule_target": "target", "rule_weak_below": "weak_below", "rule_preread_very_low": "preread_very_low"}
+for k, v in {"role": "Faculty", "source": SOURCES[0], "moodle_sample": True, "compare": False, "course_code": ss.course_code,
+             **{key: None for key in RULE_KEYS}}.items():
     ss.setdefault(k, v)
     ss[k] = ss[k]   # keep the value while its widget is hidden (e.g. in the student role)
 
 
-# ---------------- Sidebar: role, navigation, data, AI, rules ----------------
+# ---------------- Sidebar: course, role, navigation, data, AI, rules ----------------
 with st.sidebar:
     st.markdown("### Course Insight")
-    st.caption(f"{COURSE['name']} · {COURSE['programme']} · {COURSE['as_of']}")
+    st.selectbox("Course", COURSES, key="course_code",
+                 format_func=lambda c: f"{c} · {load_course(c).info['name']}",
+                 help="One file per course in courses/<code>.yaml. Add a file to add a course.")
+    try:
+        C = load_course(ss.course_code)
+    except CourseError as e:
+        st.error(str(e))
+        st.stop()
+    # Course-specific names used throughout this script.
+    TOPICS, TOPIC_BY_ID, COURSE, ASSESSMENTS = C.topics, C.topic_by_id, C.info, C.assessments
+    RULES, RECAP_BLOCKS, KEYWORDS = C.rules, C.recap_blocks, C.keywords
+    if ss.get("course_loaded") != C.code:          # first run, or the course changed: reset course state
+        ss.course_loaded = C.code
+        ss.tags = A.load_tags(C.tags_file, C)      # confirmed tags survive a restart
+        ss.map_rows, ss.chat, ss.student, ss.loaded, ss.reviewed = None, [], None, None, set()
+        for key, rule in RULE_KEYS.items():
+            ss[key] = RULES[rule]
+    st.caption(f"{COURSE['programme']} · {COURSE['as_of']}")
     st.radio("Role", ["Faculty", "Student"], key="role", horizontal=True,
              help="Role stub. In a pilot the role and the student come from the LMS login.")
     role = ss.role
@@ -98,26 +114,28 @@ with st.sidebar:
 
 # ---------------- Data ----------------
 @st.cache_data(show_spinner=False)
-def load_sample():
-    if not (SAMPLE / "students.csv").exists():
+def load_sample(code: str):
+    c = load_course(code)
+    if not (c.sample_dir / "students.csv").exists():
         import data_gen
-        data_gen.generate(SAMPLE)
-    return A.load_folder(SAMPLE), []
+        data_gen.generate(course=c)
+    return A.load_folder(c.sample_dir), []
 
 
 @st.cache_data(show_spinner=False)
-def load_sample_moodle():
-    if not SAMPLE_MOODLE.exists():
+def load_sample_moodle(code: str):
+    c = load_course(code)
+    if not c.moodle_sample_dir.exists():
         import data_gen
-        load_sample()
-        data_gen.to_moodle(SAMPLE, SAMPLE_MOODLE)
-    return M.convert([(p.name, pd.read_csv(p, dtype=str)) for p in sorted(SAMPLE_MOODLE.glob("*.csv"))])
+        load_sample(code)
+        data_gen.to_moodle(course=c)
+    return M.convert([(p.name, pd.read_csv(p, dtype=str)) for p in sorted(c.moodle_sample_dir.glob("*.csv"))], c)
 
 
 def load_data():
     """Return (data, report, is_test_data) for the chosen source. The student role reuses what faculty loaded."""
     if role == "Student":
-        return ss.loaded or (*load_sample(), True)
+        return ss.loaded or (*load_sample(C.code), True)
     if ss.source == SOURCES[1]:
         if not uploads:
             st.info("Upload the five LMS export files in the sidebar, or switch back to sample data. "
@@ -127,23 +145,23 @@ def load_data():
         return {k: v for k, v in data.items() if k in A.REQUIRED}, [], False
     if ss.source == SOURCES[2]:
         if uploads:
-            return (*M.convert([(f.name, pd.read_csv(f, dtype=str)) for f in uploads]), False)
+            return (*M.convert([(f.name, pd.read_csv(f, dtype=str)) for f in uploads], C), False)
         if not ss.moodle_sample:
             st.info("Upload your Moodle exports in the sidebar, or tick *Use the sample Moodle-format test files*.")
             st.stop()
-        return (*load_sample_moodle(), True)
-    return (*load_sample(), True)
+        return (*load_sample_moodle(C.code), True)
+    return (*load_sample(C.code), True)
 
 
 try:
     data, notes, is_test = load_data()
-    report = notes + A.validation_report(data)
-    if A.report_blocks(report):
+    report_rows = notes + A.validation_report(data, C)
+    if A.report_blocks(report_rows):
         st.error("The data could not be used. The check below lists what is missing.")
-        st.dataframe(pd.DataFrame(report), hide_index=True, width="stretch")
+        st.dataframe(pd.DataFrame(report_rows), hide_index=True, width="stretch")
         st.stop()
     data = A.validate(data)
-    res = A.compute(data, ss.tags, rules)
+    res = A.compute(data, ss.tags, rules, course=C)
 except (A.DataError, KeyError, ValueError, TypeError) as e:
     st.error(f"The data could not be read: {e}")
     st.stop()
@@ -178,11 +196,14 @@ def ai_block(key: str, rule_text: str, system: str, facts: dict, button: str = "
         bad = A.check_numbers(text, facts)
         if bad:
             box.warning("Numbers not found in the data: " + ", ".join(bad) + ". Do not rely on this text; use the rule-based one.")
+            shown = (rule_text, "Written by rules (the AI draft failed the number check)")
         else:
             box.success("Output check passed: every number in this text appears in the data.", icon="✅")
+            shown = (text, f"AI draft ({llm.label()}), number check passed")
     else:
         box.caption("Auto text · written by rules from the computed numbers")
         box.markdown(rule_text)
+        shown = (rule_text, "Written by rules from the computed numbers")
     c1, c2 = box.columns([1, 1])
     if c1.button(button, key=f"btn_{key}", disabled=not llm.available, type="primary",
                  help=None if llm.available else "Add an API key in the sidebar to use AI"):
@@ -195,6 +216,11 @@ def ai_block(key: str, rule_text: str, system: str, facts: dict, button: str = "
     if text and c2.button("Show rule-based version", key=f"rule_{key}"):
         ss.ai_text.pop(fkey, None)
         st.rerun()
+    return shown
+
+
+def readings_md(topic: dict) -> str:
+    return "\n".join(f"- [{n}]({u})" if u else f"- {n}" for n, u in topic["readings"])
 
 
 def topic_label(t: str) -> str:
@@ -247,10 +273,10 @@ def trend_chart():
 def page_faculty():
     st.title("Faculty dashboard")
     st.caption(f"{COURSE['name']} · {N} students · {COURSE['as_of']}" + TEST_NOTE)
-    issues = [r for r in report if r["status"] != "OK"]
+    issues = [r for r in report_rows if r["status"] != "OK"]
     if ss.source != SOURCES[0] and issues:
         with st.expander(f"Data check: {len(issues)} notes on the loaded files"):
-            st.dataframe(pd.DataFrame(report), hide_index=True, width="stretch")
+            st.dataframe(pd.DataFrame(report_rows), hide_index=True, width="stretch")
     if len(res.untagged):
         c = st.container(border=True)
         c.markdown(f"**{len(res.untagged)} quiz questions have no topic tag**, so they are left out of topic mastery.")
@@ -276,7 +302,7 @@ def page_faculty():
         st.caption(" · ".join(f"{TOPIC_BY_ID[t]['short']}: {res.evidence[t]}" for t in res.class_avg))
     with right:
         st.subheader("Summary")
-        ai_block("faculty", A.faculty_summary_rule(res), P.FACULTY_SYSTEM, A.cohort_facts(res))
+        summary = ai_block("faculty", A.faculty_summary_rule(res), P.FACULTY_SYSTEM, A.cohort_facts(res))
         st.subheader("Pre-reads opened before class")
         df = pd.DataFrame({"Session": range(1, len(res.preread_rate) + 1), "Opened (%)": res.preread_rate})
         fig = px.line(df, x="Session", y="Opened (%)", markers=True)
@@ -299,7 +325,7 @@ def page_faculty():
         order = A.weakest_topics(res, n=len(res.class_avg))
         tid = st.selectbox("Topic to recap (weakest first)", order, key="recap_topic",
                            format_func=lambda t: f"{TOPIC_BY_ID[t]['short']} · class {res.class_avg[t]}%")
-        st.caption(f"A {sum(m for _, m in RECAP_BLOCKS)}-minute outline from the topic, its readings and the class "
+        st.caption(f"A {sum(m for _, m in RECAP_BLOCKS)}-minute outline from the topic, its key ideas, its readings and the class "
                    "numbers only. The time blocks are fixed in config.RECAP_BLOCKS.")
         facts = A.recap_facts(res, tid)
         ai_block(f"recap_{tid}", A.recap_rule(facts), P.RECAP_SYSTEM, facts, button="Draft with AI", max_tokens=900)
@@ -341,7 +367,12 @@ def page_faculty():
     c2.button("Open", on_click=go_to, args=("Student view", pick), width="stretch")
     out = res.mastery.join(students[["name", "team", "overall", "prereads", "late", "flag"]])
     out["reasons"] = students["reasons"].map("; ".join)
-    st.download_button("Download the class table (CSV)", out.to_csv().encode(), "class_topic_mastery.csv", "text/csv")
+    d1, d2 = st.columns(2)
+    d1.download_button("Download the class table (CSV)", out.to_csv().encode(), f"{C.code}_class_topic_mastery.csv",
+                       "text/csv", width="stretch")
+    d2.download_button("Download a one-page summary (PDF)", report.faculty_pdf(res, summary[0], summary[1], is_test),
+                       f"{C.code}_faculty_summary.pdf", "application/pdf", width="stretch",
+                       help="Key numbers, the summary shown above, topic mastery and the students flagged for review.")
 
 
 # ---------------- Student view ----------------
@@ -394,12 +425,12 @@ def page_student():
                 st.markdown(f"**{i}. {t['name']}** · {t['sessions']}")
                 st.caption(f"You {f['you']}%" + (f" · class {f['class']}%" if compare else "") + " · "
                            + (f"tested in {t['quiz']} and the end-term" if t.get("quiz") else "class work only so far"))
-                st.markdown("\n".join(f"- [{n}]({u})" for n, u in t["readings"]))
-        nxt = next((t for t in TOPICS if t.get("pending")), None)
+                st.markdown(readings_md(t))
+        nxt = C.next_topic
         if nxt:
             with st.container(border=True):
                 st.markdown(f"**Next: {nxt['name']}** · {nxt['sessions']}")
-                st.markdown("\n".join(f"- [{n}]({u})" for n, u in nxt["readings"]))
+                st.markdown(readings_md(nxt))
 
 
 # ---------------- Topic mapping ----------------
@@ -422,31 +453,21 @@ def suggest(questions: list[str]) -> list[dict]:
     return [{**keyword_tag(q), "source": "Rules"} for q in questions]
 
 
-KEYWORDS = {"T1": ["issue tree", "mece", "key question", "framing", "hypothesis", "pyramid", "minto", "governing thought", "stakeholder", "seven-step"],
-            "T2": ["ground", "research tool", "deep research", "jagged", "delegat", "checkpoint"],
-            "T3": ["gem", "coworker", "assistant", "knowledge file", "artefact", "artifact"],
-            "T4": ["survey", "form", "apps script", "opal", "vibe", "host", "pitch"],
-            "T5": ["validat", "judge", "rubric", "test set", "evaluat", "rater", "bias"],
-            "T6": ["guardrail", "data protection", "law", "owasp", "prompt", "copyright", "disclos", "untrusted"],
-            "T7": ["pricing", "hours", "economics", "use case", "forecast", "operating model"],
-            "T8": ["business case", "adoption", "change", "roi", "benefit", "handover"]}
-
-
 def keyword_tag(q: str) -> dict:
     low = q.lower()
     hits = {t: [k for k in ks if k in low] for t, ks in KEYWORDS.items()}
     best = max(hits, key=lambda t: len(hits[t]))
     n = len(hits[best])
-    return {"topic": best if n else "T1", "confidence": "high" if n >= 2 else "medium" if n else "low",
+    return {"topic": best if n else TOPICS[0]["id"], "confidence": "high" if n >= 2 else "medium" if n else "low",
             "why": ("Matched: " + ", ".join(hits[best][:3])) if n else "No clear keyword: needs a person"}
 
 
 def save_tags():
     try:
-        A.save_tags(TAGS_FILE, ss.tags)
+        A.save_tags(C.tags_file, ss.tags, C)
         return True
     except OSError as e:
-        st.warning(f"Tags apply for this session but could not be saved to {TAGS_FILE.name}: {e}")
+        st.warning(f"Tags apply for this session but could not be saved to {C.tags_file.name}: {e}")
         return False
 
 
@@ -500,7 +521,7 @@ def page_mapping():
                     ss.tags[r["question_id"]] = r["topic"]
             ss.map_rows = None
             if save_tags():
-                st.toast(f"Tags applied and saved to data/{TAGS_FILE.name}.")
+                st.toast(f"Tags applied and saved to data/tags/{C.tags_file.name}.")
             st.rerun()
         c2.download_button("Download tags (CSV)", edited[["question_id", "question", "topic", "confirm"]].to_csv(index=False).encode(),
                            "question_topic_tags.csv", "text/csv")
@@ -509,7 +530,7 @@ def page_mapping():
         st.subheader(f"Confirmed tags ({len(ss.tags)})")
         st.dataframe(pd.DataFrame([{"question_id": q, "topic": f"{t} · {TOPIC_BY_ID[t]['short']}"}
                                    for q, t in sorted(ss.tags.items())]), hide_index=True, width="stretch")
-        st.caption(f"Saved in data/{TAGS_FILE.name} and loaded when the app starts. "
+        st.caption(f"Saved in data/tags/{C.tags_file.name} and loaded when the app starts. "
                    "In the full solution these are written back to the LMS question bank.")
         if st.button("Clear all confirmed tags"):
             ss.tags = {}
@@ -566,14 +587,15 @@ def page_how():
     st.dataframe(pd.DataFrame(ASSESSMENTS, columns=["Component", "When", "Weight (%)", "Status"]), hide_index=True)
     st.subheader("Rules behind the numbers")
     st.markdown(f"""
-- **Topics** are the eight session pairs in the course outline.
+- **Topics** are the {len(TOPICS)} topics in the course outline, set in `courses/{C.code}.yaml`. Each course has its own file; pick the course at the top of the sidebar.
 - **Mastery** = {int(RULES['quiz_weight']*100)}% from quiz questions tagged to the topic + {100-int(RULES['quiz_weight']*100)}% from the team's class-work score. Topics with no tagged quiz questions use class work only. A student who missed a quiz keeps their class-work score for its topics.
 - **Weak topic**: under {rules['weak_below']}% and at least {RULES['weak_gap']} points under the class average, on topics with tagged quiz questions.
 - **Support flag** when any of: {RULES['flag_many_weak']}+ weak topics with overall under {RULES['flag_many_weak_overall']}%; fewer than {rules['preread_very_low']} pre-reads opened; or two warning signs (several weak topics, under {RULES['preread_low']} pre-reads, {RULES['late_warn']}+ late submissions, a {RULES['quiz_drop']}-point quiz drop) with overall under {RULES['flag_two_signs_overall']}%.
 - **Focus list**: topics under the {rules['target']}% target, ranked by the gap to target plus half the gap to the class average.
 - **Topic trend**: the class score on each topic's tagged questions, per quiz, in course order.
-- **Recap plan**: a {sum(m for _, m in RECAP_BLOCKS)}-minute outline in fixed blocks ({", ".join(f"{p.split(':')[0].lower()} {m} min" for p, m in RECAP_BLOCKS)}), written from the topic name, its readings and class numbers only.
-- **Topic tags** confirmed in Topic mapping are saved to `data/tags.csv` and loaded at start.
+- **Recap plan**: a {sum(m for _, m in RECAP_BLOCKS)}-minute outline in fixed blocks ({", ".join(f"{p.split(':')[0].lower()} {m} min" for p, m in RECAP_BLOCKS)}), written from the topic, its key ideas and readings (from the course file) and class numbers only. The AI may add a worked example and a practice question, but no numbers that are not in the data.
+- **Topic tags** confirmed in Topic mapping are saved to `data/tags/{C.code}.csv` and loaded at start.
+- **PDF summary**: the faculty dashboard downloads one A4 page with the key numbers, the summary shown on screen (an AI draft only if it passed the number check), topic mastery and the flagged students with reasons.
 - **Student view** shows only the student's own numbers. Class comparison is a toggle, off by default. The *Role* switch is a stub for the LMS login: the student role sees only the student view and this page, with no flags.
 """)
     st.subheader("Data the tool expects")

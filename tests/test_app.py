@@ -181,3 +181,112 @@ def test_app_student_role_and_comparison():
 def test_app_moodle_sample():
     at = _app(source="Upload Moodle exports")
     assert not at.error
+
+
+# ---------- Multi-course support ----------
+
+def test_courses_load():
+    import config
+    codes = config.list_courses()
+    assert codes[0] == config.DEFAULT_COURSE and "DEMO-BA101" in codes
+    for code in codes:
+        c = config.load_course(code)
+        ids = [t["id"] for t in c.topics]
+        assert len(ids) == len(set(ids))
+        assert all(isinstance(r, tuple) and len(r) == 2 for t in c.topics for r in t["readings"])
+        assert c.keywords and c.assessments and c.recap_blocks
+    assert config.load_course("DEMO-BA101").rules["preread_very_low"] == 4      # course override
+    assert config.load_course("DEMO-BA101").rules["target"] == config.RULES["target"]
+    with pytest.raises(config.CourseError):
+        config.load_course("NO-SUCH-COURSE")
+
+
+def test_generator_reproduces_sample(tmp_path):
+    import data_gen
+    data_gen.generate(tmp_path)                       # default course, seed from its YAML
+    for name in A.REQUIRED:
+        assert (tmp_path / f"{name}.csv").read_text() == (ROOT / "data" / "sample" / f"{name}.csv").read_text()
+
+
+def test_demo_course_end_to_end(tmp_path):
+    import config
+    import data_gen
+    import moodle as M
+    c = config.load_course("DEMO-BA101")
+    data = A.load_folder(c.sample_dir)
+    r = A.compute(data, course=c)
+    assert set(r.class_avg) == {"B1", "B2", "B3", "B4", "B5"} and len(r.untagged) == 2
+    assert A.check_numbers(A.faculty_summary_rule(r), A.cohort_facts(r)) == []
+    for sid in r.students["student_id"].head(10):
+        assert A.check_numbers(A.student_summary_rule(r, sid), A.student_facts(r, sid)) == []
+        assert "Sessions 11–12" in A.student_summary_rule(r, sid)          # next topic comes from the course
+    facts = A.recap_facts(r, A.weakest_topics(r)[0])
+    assert facts["key_ideas"] and A.check_numbers(A.recap_rule(facts), facts) == []
+    out = data_gen.to_moodle(c.sample_dir, tmp_path, course=c)
+    mdata, notes = M.convert([(p.name, pd.read_csv(p, dtype=str)) for p in sorted(out.glob("*.csv"))], c)
+    assert not A.report_blocks(notes + A.validation_report(mdata, c))
+    assert A.compute(A.validate(mdata), course=c).classwork_avg == r.classwork_avg
+
+
+def test_tags_are_per_course(tmp_path):
+    import config
+    demo = config.load_course("DEMO-BA101")
+    path = tmp_path / "t.csv"
+    A.save_tags(path, {"Q1-03": "B1", "Q2-02": "T4"}, demo)               # T4 is not a demo-course topic
+    assert A.load_tags(path, demo) == {"Q1-03": "B1"}
+    assert A.load_tags(path) == {}                                         # B1 is not a topic of the default course
+    assert demo.tags_file != config.load_course().tags_file
+
+
+# ---------- PDF export ----------
+
+def test_pdf_is_one_page():
+    import config
+    import report
+    for code in config.list_courses():
+        c = config.load_course(code)
+        r = A.compute(A.load_folder(c.sample_dir), course=c)
+        pdf = report.faculty_pdf(r, A.faculty_summary_rule(r), "Written by rules", True)
+        assert pdf[:5] == b"%PDF-" and b"/Count 1" in pdf
+    # Many flags and a long summary still fit on one page.
+    c = config.load_course()
+    r = A.compute(DATA, course=c, rules={"preread_very_low": 13})
+    assert len(r.flagged) > 40
+    pdf = report.faculty_pdf(r, "A long summary – with “quotes” and **bold**. " * 25, "AI draft ✅", False)
+    assert b"/Count 1" in pdf
+
+
+def test_pdf_text_is_cleaned():
+    import report
+    assert report.clean("**Hook** (2 min) – “x” ✅ → y") == "Hook (2 min) - \"x\"  -> y"
+
+
+# ---------- Evaluation pacing ----------
+
+def test_eval_waits_and_retries_on_rate_limit():
+    import evaluate as E
+    from llm import LLM, LLMError
+    calls, sleeps = [], []
+
+    class Flaky(LLM):
+        def complete(self, system, user, **kw):
+            calls.append(1)
+            if len(calls) == 1:
+                raise LLMError("Gemini call failed: 429 RESOURCE_EXHAUSTED ... 'retryDelay': '5s'")
+            return "No numbers here."
+
+    cases = E.build_cases(DATA)[:1]
+    df = E.run(cases, Flaky("Gemini", "k"), runs=2, pause=7, sleep=sleeps.append)
+    assert len(calls) == 3 and df["error"].eq("").all()
+    assert sleeps == [6.0, 7, 7]                         # retry delay from the API (+1s), then the pause between calls
+
+    class Down(LLM):
+        def complete(self, system, user, **kw):
+            raise LLMError("Gemini call failed: 401 bad key")
+    df = E.run(cases, Down("Gemini", "k"), runs=1, sleep=sleeps.append)
+    assert df["error"].str.contains("401").all()        # other errors are not retried
+
+
+def test_app_demo_course():
+    for page in ["Faculty dashboard", "Student view", "Topic mapping", "How it works"]:
+        _app(course_code="DEMO-BA101", page=page)

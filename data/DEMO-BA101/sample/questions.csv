@@ -1,0 +1,17 @@
+question_id,assessment,question_text,topic_id,max_marks
+Q1-01,Quiz 1,"A sales column has a few very large orders. Should you report the mean or the median, and why?",B1,1
+Q1-02,Quiz 1,What does a large standard deviation in delivery times tell a store manager?,B1,1
+Q1-03,Quiz 1,"Is customer satisfaction on a 1 to 5 scale nominal, ordinal or interval data?",,1
+Q1-04,Quiz 1,How would you check a monthly revenue series for outliers before reporting it?,B1,1
+Q1-05,Quiz 1,Which chart best compares sales across six regions?,B2,1
+Q1-06,Quiz 1,Why can a bar chart with a truncated y axis mislead a reader?,B2,1
+Q1-07,Quiz 1,When is a line chart better than a bar chart?,B2,1
+Q1-08,Quiz 1,How would you use colour to highlight one region on a dashboard?,B2,1
+Q2-01,Quiz 2,A regression of sales on ad spend has a coefficient of 2. What does it mean?,B3,1
+Q2-02,Quiz 2,Why does a strong correlation between two metrics not prove one drives the other?,B3,1
+Q2-03,Quiz 2,What does a pattern in the residuals tell you about a regression model?,B3,1
+Q2-04,Quiz 2,Which predictors would you try first to explain store footfall?,B3,1
+Q2-05,Quiz 2,Why must users be randomised between the control and treatment groups?,B4,1
+Q2-06,Quiz 2,An A/B test shows a small but significant lift. Should the team launch?,,1
+Q2-07,Quiz 2,What happens to an experiment if the sample is too small?,B4,1
+Q2-08,Quiz 2,Name one way an A/B test on a website can be contaminated.,B4,1
