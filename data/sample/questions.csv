@@ -1,0 +1,31 @@
+question_id,assessment,question_text,topic_id,max_marks
+Q1-01,Quiz 1,Rewrite 'Kaveri's sales are falling' as a SMART key question for the engagement.,T1,1
+Q1-02,Quiz 1,Which branch breaks the MECE rule in this issue tree for Kaveri's margin decline?,T1,1
+Q1-03,Quiz 1,"In the seven-step problem solving model, which step follows building the issue tree?",T1,1
+Q1-04,Quiz 1,Turn three findings on dealer churn into one governing thought using Minto's pyramid.,T1,1
+Q1-05,Quiz 1,Who is the sponsor and who are the key stakeholders named in the Kaveri engagement letter?,T1,1
+Q1-06,Quiz 1,Which research tool grounds its answers only in the documents you upload?,T2,1
+Q1-07,Quiz 1,Give one task on the jagged frontier where AI is likely to mislead a consultant.,T2,1
+Q1-08,Quiz 1,What should a delegation brief to an AI coworker contain?,T2,1
+Q1-09,Quiz 1,Where would you place a human checkpoint when delegating market research to Deep Research?,T2,1
+Q1-10,Quiz 1,Why does grounding decide how much you should trust an AI research answer?,T2,1
+Q1-11,Quiz 1,Write the instructions for a Gem that drafts a stakeholder map from interview notes.,T3,1
+Q1-12,Quiz 1,Which knowledge files would you attach to a Gem that drafts issue trees for Kaveri?,T3,1
+Q1-13,Quiz 1,Name two risks of letting an AI coworker write client-facing artefacts unchecked.,T3,1
+Q1-14,Quiz 1,How would you get an AI assistant to draw a hypothesis tree you can edit?,T3,1
+Q1-15,Quiz 1,What does 'consultant in the loop' mean for an artefact factory?,T3,1
+Q2-01,Quiz 2,List three quality checks for an AI-drafted client survey before you send it.,T4,1
+Q2-02,Quiz 2,When would you build a client tool in Apps Script rather than Opal?,,1
+Q2-03,Quiz 2,How would you host and share a small calculator you vibe-coded for Kaveri's dealers?,T4,1
+Q2-04,Quiz 2,Which Google Form question type best captures dealer satisfaction on a scale?,T4,1
+Q2-05,Quiz 2,What feedback would you ask a live AI coach for during a pitch rehearsal?,T4,1
+Q2-06,Quiz 2,An LLM judge scores two consultant answers. Name two biases that could distort its scores.,T5,1
+Q2-07,Quiz 2,Describe the validation loop for a market-size figure produced by AI.,,1
+Q2-08,Quiz 2,How would you validate an AI output when there is no source to check against?,T5,1
+Q2-09,Quiz 2,What goes into a consulting test set for an AI assistant?,,1
+Q2-10,Quiz 2,How do rubrics and multiple raters make AI evaluation more reliable?,T5,1
+Q2-11,Quiz 2,"Under India's data protection rules, what must Kaveri do before sending customer data to an outside AI tool?",,1
+Q2-12,Quiz 2,Name the four guardrail domains and one control for each.,T6,1
+Q2-13,Quiz 2,Which OWASP risk applies when a client chatbot reads untrusted web pages?,T6,1
+Q2-14,Quiz 2,"Who owns an AI-generated report under current copyright guidance, and what must be disclosed?",T6,1
+Q2-15,Quiz 2,Rewrite this prompt so the answer is grounded in the attached dealer data.,T6,1
