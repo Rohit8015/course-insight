@@ -3,7 +3,8 @@
 Run:  streamlit run app.py
 """
 from __future__ import annotations
-import io
+import hashlib
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -12,39 +13,65 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import analytics as A
+import evaluate as E
+import moodle as M
 import prompts as P
-from config import ASSESSMENTS, COURSE, RULES, TOPIC_BY_ID, TOPICS
+from config import ASSESSMENTS, COURSE, RECAP_BLOCKS, RULES, TOPIC_BY_ID, TOPICS
 from llm import DEFAULT_MODELS, LLM, LLMError, key_from_env
 
 st.set_page_config(page_title="Course Insight", page_icon="📊", layout="wide")
-ACC, INK = "#ff4a1c", "#141110"
+ACC, INK, MUTED = "#ff4a1c", "#141110", "#8c8480"
 HEAT = [[0, ACC], [0.45, "#ffb199"], [0.7, "#fbe9e3"], [1, "#ffffff"]]
-SAMPLE = Path(__file__).parent / "data" / "sample"
+HERE = Path(__file__).parent
+SAMPLE = HERE / "data" / "sample"
+SAMPLE_MOODLE = HERE / "data" / "sample_moodle"
+TAGS_FILE = HERE / "data" / "tags.csv"
 PAGES = ["Faculty dashboard", "Student view", "Topic mapping", "Ask about the class", "How it works"]
+ROLE_PAGES = {"Faculty": PAGES, "Student": ["Student view", "How it works"]}
+SOURCES = ["Sample data", "Upload five CSV files", "Upload Moodle exports"]
 
 ss = st.session_state
 ss.setdefault("page", PAGES[0])
-ss.setdefault("tags", {})
 ss.setdefault("reviewed", set())
 ss.setdefault("ai_text", {})
 ss.setdefault("chat", [])
 ss.setdefault("student", None)
 ss.setdefault("map_rows", None)
+ss.setdefault("loaded", None)
+if "tags" not in ss:
+    ss.tags = A.load_tags(TAGS_FILE)   # confirmed tags survive a restart
+for k, v in {"role": "Faculty", "source": SOURCES[0], "moodle_sample": True, "compare": False,
+             "rule_target": RULES["target"], "rule_weak_below": RULES["weak_below"],
+             "rule_preread_very_low": RULES["preread_very_low"]}.items():
+    ss.setdefault(k, v)
+    ss[k] = ss[k]   # keep the value while its widget is hidden (e.g. in the student role)
 
 
-# ---------------- Sidebar: navigation, data, AI, rules ----------------
+# ---------------- Sidebar: role, navigation, data, AI, rules ----------------
 with st.sidebar:
     st.markdown("### Course Insight")
     st.caption(f"{COURSE['name']} · {COURSE['programme']} · {COURSE['as_of']}")
-    st.radio("View", PAGES, key="page", label_visibility="collapsed")
-    st.divider()
+    st.radio("Role", ["Faculty", "Student"], key="role", horizontal=True,
+             help="Role stub. In a pilot the role and the student come from the LMS login.")
+    role = ss.role
+    if ss.page not in ROLE_PAGES[role]:
+        ss.page = ROLE_PAGES[role][0]
+    st.radio("View", ROLE_PAGES[role], key="page", label_visibility="collapsed")
 
-    st.markdown("**Data**")
-    source = st.radio("Data source", ["Sample data", "Upload LMS exports"], label_visibility="collapsed")
     uploads = None
-    if source == "Upload LMS exports":
-        uploads = st.file_uploader("Upload the five CSV files", type="csv", accept_multiple_files=True,
-                                   help="students.csv, questions.csv, quiz_responses.csv, classwork.csv, activity_log.csv")
+    if role == "Faculty":
+        st.divider()
+        st.markdown("**Data**")
+        st.radio("Data source", SOURCES, key="source", label_visibility="collapsed")
+        if ss.source == SOURCES[1]:
+            uploads = st.file_uploader("Upload the five CSV files", type="csv", accept_multiple_files=True,
+                                       help="students.csv, questions.csv, quiz_responses.csv, classwork.csv, activity_log.csv")
+        elif ss.source == SOURCES[2]:
+            uploads = st.file_uploader("Upload Moodle exports, in any order", type="csv", accept_multiple_files=True,
+                                       help="Quiz Grades reports (one per quiz), the gradebook export, activity_log.csv, "
+                                            "and optionally a question bank CSV. See How it works.")
+            if not uploads:
+                st.checkbox("Use the sample Moodle-format test files", key="moodle_sample")
     st.divider()
 
     st.markdown("**AI provider**")
@@ -59,13 +86,14 @@ with st.sidebar:
         model = st.text_input("Model", value=DEFAULT_MODELS[prov])
     llm = LLM(prov, api_key, model)
     st.caption(("AI on: " if llm.available else "") + llm.label())
-    st.divider()
 
-    with st.expander("Rules"):
-        target = st.slider("Focus-list target (%)", 50, 90, RULES["target"], 5)
-        weak_below = st.slider("Weak topic: below (%)", 30, 70, RULES["weak_below"], 5)
-        preread_very_low = st.slider("Flag if pre-reads opened fewer than", 2, 12, RULES["preread_very_low"])
-    rules = {"target": target, "weak_below": weak_below, "preread_very_low": preread_very_low}
+    if role == "Faculty":
+        st.divider()
+        with st.expander("Rules"):
+            st.slider("Focus-list target (%)", 50, 90, step=5, key="rule_target")
+            st.slider("Weak topic: below (%)", 30, 70, step=5, key="rule_weak_below")
+            st.slider("Flag if pre-reads opened fewer than", 2, 12, key="rule_preread_very_low")
+    rules = {"target": ss.rule_target, "weak_below": ss.rule_weak_below, "preread_very_low": ss.rule_preread_very_low}
 
 
 # ---------------- Data ----------------
@@ -74,36 +102,59 @@ def load_sample():
     if not (SAMPLE / "students.csv").exists():
         import data_gen
         data_gen.generate(SAMPLE)
-    return A.load_folder(SAMPLE)
+    return A.load_folder(SAMPLE), []
 
 
-def load_uploads(files):
-    data = {}
-    for f in files:
-        name = Path(f.name).stem.lower()
-        if name in A.REQUIRED:
-            data[name] = pd.read_csv(f, dtype={"topic_id": str})
-    return A.validate(data)
+@st.cache_data(show_spinner=False)
+def load_sample_moodle():
+    if not SAMPLE_MOODLE.exists():
+        import data_gen
+        load_sample()
+        data_gen.to_moodle(SAMPLE, SAMPLE_MOODLE)
+    return M.convert([(p.name, pd.read_csv(p, dtype=str)) for p in sorted(SAMPLE_MOODLE.glob("*.csv"))])
 
 
-try:
-    if source == "Upload LMS exports":
+def load_data():
+    """Return (data, report, is_test_data) for the chosen source. The student role reuses what faculty loaded."""
+    if role == "Student":
+        return ss.loaded or (*load_sample(), True)
+    if ss.source == SOURCES[1]:
         if not uploads:
             st.info("Upload the five LMS export files in the sidebar, or switch back to sample data. "
                     "The column layout is described under **How it works**.")
             st.stop()
-        data = load_uploads(uploads)
-    else:
-        data = load_sample()
+        data = {Path(f.name).stem.lower(): pd.read_csv(f, dtype={"topic_id": str}) for f in uploads}
+        return {k: v for k, v in data.items() if k in A.REQUIRED}, [], False
+    if ss.source == SOURCES[2]:
+        if uploads:
+            return (*M.convert([(f.name, pd.read_csv(f, dtype=str)) for f in uploads]), False)
+        if not ss.moodle_sample:
+            st.info("Upload your Moodle exports in the sidebar, or tick *Use the sample Moodle-format test files*.")
+            st.stop()
+        return (*load_sample_moodle(), True)
+    return (*load_sample(), True)
+
+
+try:
+    data, notes, is_test = load_data()
+    report = notes + A.validation_report(data)
+    if A.report_blocks(report):
+        st.error("The data could not be used. The check below lists what is missing.")
+        st.dataframe(pd.DataFrame(report), hide_index=True, width="stretch")
+        st.stop()
+    data = A.validate(data)
     res = A.compute(data, ss.tags, rules)
-except A.DataError as e:
+except (A.DataError, KeyError, ValueError, TypeError) as e:
     st.error(f"The data could not be read: {e}")
     st.stop()
+if role == "Faculty":
+    ss.loaded = (data, notes, is_test)
 
 N = len(res.students)
 students = res.students.set_index("student_id")
 if ss.student not in students.index:
-    ss.student = res.flagged["student_id"].iloc[0] if len(res.flagged) else students.index[0]
+    ss.student = (res.flagged["student_id"].iloc[0] if role == "Faculty" and len(res.flagged) else students.index[0])
+TEST_NOTE = " · generated test data: made-up students, no real records" if is_test else ""
 
 
 # ---------------- Helpers ----------------
@@ -113,69 +164,104 @@ def go_to(page, student=None):
         ss.student = student
 
 
-def ai_block(key: str, rule_text: str, system: str, facts: dict, button: str = "Write with AI"):
-    """Show a rule-based summary, an AI rewrite on request, and a check of the AI's numbers."""
+def ai_block(key: str, rule_text: str, system: str, facts: dict, button: str = "Write with AI", max_tokens: int = 600):
+    """Show a rule-based text, an AI rewrite on request, and a check of the AI's numbers.
+
+    AI text is cached per set of facts, so it is never shown against numbers it was not written from.
+    """
+    fkey = key + ":" + hashlib.sha1(json.dumps(facts, sort_keys=True, default=str).encode()).hexdigest()[:12]
     box = st.container(border=True)
-    text = ss.ai_text.get(key)
+    text = ss.ai_text.get(fkey)
     if text:
-        box.caption(f"AI summary · {llm.label()} · written only from the computed numbers. Check it before you act on it.")
-        box.write(text)
+        box.caption(f"AI draft · {llm.label()} · written only from the computed numbers. Check it before you act on it.")
+        box.markdown(text)
         bad = A.check_numbers(text, facts)
         if bad:
-            box.warning("Numbers not found in the data: " + ", ".join(bad) + ". Do not rely on this summary; use the rule-based one.")
+            box.warning("Numbers not found in the data: " + ", ".join(bad) + ". Do not rely on this text; use the rule-based one.")
         else:
-            box.success("Output check passed: every number in this summary appears in the data.", icon="✅")
+            box.success("Output check passed: every number in this text appears in the data.", icon="✅")
     else:
-        box.caption("Auto summary · written by rules from the computed numbers")
-        box.write(rule_text)
+        box.caption("Auto text · written by rules from the computed numbers")
+        box.markdown(rule_text)
     c1, c2 = box.columns([1, 1])
     if c1.button(button, key=f"btn_{key}", disabled=not llm.available, type="primary",
                  help=None if llm.available else "Add an API key in the sidebar to use AI"):
         with st.spinner("Writing from the numbers…"):
             try:
-                ss.ai_text[key] = llm.complete(system, P.facts_block(facts))
+                ss.ai_text[fkey] = llm.complete(system, P.facts_block(facts), max_tokens=max_tokens)
             except LLMError as e:
-                st.error(f"{e}. Showing the rule-based summary.")
+                st.error(f"{e}. Showing the rule-based text.")
         st.rerun()
     if text and c2.button("Show rule-based version", key=f"rule_{key}"):
-        ss.ai_text.pop(key, None)
+        ss.ai_text.pop(fkey, None)
         st.rerun()
 
 
-def topic_bars(values: dict, marker: dict | None = None, marker_name="Class average", height=360):
+def topic_label(t: str) -> str:
+    return f"{TOPIC_BY_ID[t]['short']} ({TOPIC_BY_ID[t]['sessions'].replace('Sessions ', 'S')})"
+
+
+def topic_bars(values: dict, highlight=(), marker: dict | None = None, vline: tuple | None = (50, "50%"), height=360):
+    """Horizontal bars per topic. `highlight` bars are red; `marker` adds a class-average tick per bar."""
     ids = list(values)
-    names = [f"{TOPIC_BY_ID[t]['short']} ({TOPIC_BY_ID[t]['sessions'].replace('Sessions ', 'S')})" for t in ids]
-    w = A.weakest_topics(res) if marker is None else []
-    colors = [ACC if t in w else INK for t in ids]
-    fig = go.Figure(go.Bar(x=[values[t] for t in ids], y=names, orientation="h", marker_color=colors,
-                           text=[f"{values[t]:.0f}%" for t in ids], textposition="outside", name="Score",
+    names = [topic_label(t) for t in ids]
+    fig = go.Figure(go.Bar(x=[values[t] for t in ids], y=names, orientation="h",
+                           marker_color=[ACC if t in highlight else INK for t in ids],
+                           text=[f"{values[t]:.0f}%" for t in ids], textposition="outside", name="You" if marker else "Score",
                            hovertemplate="%{y}: %{x:.0f}%<extra></extra>"))
     if marker:
-        fig.add_trace(go.Scatter(x=[marker[t] for t in ids], y=names, mode="markers", name=marker_name,
+        fig.add_trace(go.Scatter(x=[marker[t] for t in ids], y=names, mode="markers", name="Class average",
                                  marker=dict(symbol="line-ns", size=22, line=dict(width=3, color=ACC)),
                                  hovertemplate="Class: %{x:.0f}%<extra></extra>"))
-    else:
-        fig.add_vline(x=50, line_dash="dot", line_color=ACC, annotation_text="50%", annotation_position="top")
+    elif vline:
+        fig.add_vline(x=vline[0], line_dash="dot", line_color=ACC, annotation_text=vline[1], annotation_position="top")
     fig.update_layout(height=height, margin=dict(l=0, r=30, t=20, b=0), xaxis=dict(range=[0, 108], ticksuffix="%"),
                       yaxis=dict(autorange="reversed"), showlegend=bool(marker),
                       legend=dict(orientation="h", y=-0.15), plot_bgcolor="rgba(0,0,0,0)")
     return fig
 
 
+def trend_chart():
+    """Class quiz score per topic and quiz, in course order, with team class work for reference."""
+    ids = [t["id"] for t in TOPICS if t["id"] in res.class_avg]
+    x = [topic_label(t) for t in ids]
+    fig = go.Figure()
+    colors = [INK, ACC, "#3d7ea6", "#7a9a3d"]
+    for i, quiz in enumerate(sorted({r["assessment"] for r in res.topic_trend})):
+        pts = {r["topic_id"]: r for r in res.topic_trend if r["assessment"] == quiz}
+        fig.add_trace(go.Scatter(
+            x=x, y=[pts[t]["quiz_pct"] if t in pts else None for t in ids], name=quiz, mode="lines+markers+text",
+            text=[f"{pts[t]['quiz_pct']}%" if t in pts else "" for t in ids], textposition="top center",
+            customdata=[pts[t]["questions"] if t in pts else 0 for t in ids],
+            line=dict(color=colors[i % len(colors)], width=3), marker=dict(size=10),
+            hovertemplate="%{x}: %{y}% on %{customdata} questions<extra>" + quiz + "</extra>"))
+    fig.add_trace(go.Scatter(x=x, y=[res.classwork_avg.get(t) for t in ids], name="Class work", mode="lines+markers",
+                             line=dict(color=MUTED, dash="dot"), marker=dict(size=6),
+                             hovertemplate="%{x}: class work %{y}%<extra></extra>"))
+    fig.update_layout(height=340, margin=dict(l=0, r=10, t=20, b=0), yaxis=dict(range=[0, 105], ticksuffix="%"),
+                      legend=dict(orientation="h", y=-0.25), plot_bgcolor="rgba(0,0,0,0)")
+    return fig
+
+
 # ---------------- Faculty dashboard ----------------
 def page_faculty():
     st.title("Faculty dashboard")
-    st.caption(f"{COURSE['name']} · {N} students · {COURSE['as_of']}" +
-               (" · generated test data: made-up students, no real records" if source == "Sample data" else ""))
+    st.caption(f"{COURSE['name']} · {N} students · {COURSE['as_of']}" + TEST_NOTE)
+    issues = [r for r in report if r["status"] != "OK"]
+    if ss.source != SOURCES[0] and issues:
+        with st.expander(f"Data check: {len(issues)} notes on the loaded files"):
+            st.dataframe(pd.DataFrame(report), hide_index=True, width="stretch")
     if len(res.untagged):
         c = st.container(border=True)
         c.markdown(f"**{len(res.untagged)} quiz questions have no topic tag**, so they are left out of topic mastery.")
         c.button("Tag them in Topic mapping", on_click=go_to, args=("Topic mapping",))
 
-    w1 = A.weakest_topics(res)[0]
+    weakest = A.weakest_topics(res)
+    w1 = weakest[0]
     qa = list(res.quiz_avg.items())
     k = st.columns(4)
-    k[0].metric(f"{qa[0][0]} average", f"{qa[0][1]}%")
+    if qa:
+        k[0].metric(f"{qa[0][0]} average", f"{qa[0][1]}%")
     if len(qa) > 1:
         k[1].metric(f"{qa[1][0]} average", f"{qa[1][1]}%", f"{qa[1][1] - qa[0][1]} points", delta_color="normal")
     k[2].metric("Weakest topic", TOPIC_BY_ID[w1]["short"], f"{res.class_avg[w1]}% · {res.below_50[w1]} below 50%",
@@ -186,7 +272,7 @@ def page_faculty():
     with left:
         st.subheader("Topic mastery across the class")
         st.caption("Class average by topic. Red bars are the two weakest quiz topics.")
-        st.plotly_chart(topic_bars(res.class_avg), width="stretch")
+        st.plotly_chart(topic_bars(res.class_avg, highlight=weakest), width="stretch")
         st.caption(" · ".join(f"{TOPIC_BY_ID[t]['short']}: {res.evidence[t]}" for t in res.class_avg))
     with right:
         st.subheader("Summary")
@@ -198,6 +284,25 @@ def page_faculty():
         fig.update_layout(height=230, margin=dict(l=0, r=10, t=10, b=0), yaxis=dict(range=[0, 100], ticksuffix="%"),
                           plot_bgcolor="rgba(0,0,0,0)")
         st.plotly_chart(fig, width="stretch")
+
+    left, right = st.columns([1.1, 1])
+    with left:
+        st.subheader("Topic results through the course")
+        if res.topic_trend:
+            st.caption("Class score on each topic's tagged quiz questions, by quiz, in course order. "
+                       "Dotted line: team class-work score. Untagged questions are left out until tagged.")
+            st.plotly_chart(trend_chart(), width="stretch")
+        else:
+            st.info("No quiz question has a topic tag yet, so there is no topic trend. Tag questions in Topic mapping.")
+    with right:
+        st.subheader("Recap plan")
+        order = A.weakest_topics(res, n=len(res.class_avg))
+        tid = st.selectbox("Topic to recap (weakest first)", order, key="recap_topic",
+                           format_func=lambda t: f"{TOPIC_BY_ID[t]['short']} · class {res.class_avg[t]}%")
+        st.caption(f"A {sum(m for _, m in RECAP_BLOCKS)}-minute outline from the topic, its readings and the class "
+                   "numbers only. The time blocks are fixed in config.RECAP_BLOCKS.")
+        facts = A.recap_facts(res, tid)
+        ai_block(f"recap_{tid}", A.recap_rule(facts), P.RECAP_SYSTEM, facts, button="Draft with AI", max_tokens=900)
 
     st.subheader(f"Students who may need support ({len(res.flagged)})")
     st.caption("Suggestions for your review, with the reasons shown. Nothing is sent to students automatically.")
@@ -214,8 +319,13 @@ def page_faculty():
     st.subheader("Every student by topic")
     order = st.radio("Sort", ["Weakest overall first", "Name", "Team"], horizontal=True)
     df = students.copy()
-    df = (df.sort_values("overall") if order.startswith("Weakest") else df.sort_values("name") if order == "Name"
-          else df.assign(t=df["team"].str.extract(r"(\d+)").astype(int)).sort_values(["t", "overall"]))
+    if order.startswith("Weakest"):
+        df = df.sort_values("overall")
+    elif order == "Name":
+        df = df.sort_values("name")
+    else:
+        num = pd.to_numeric(df["team"].astype(str).str.extract(r"(\d+)")[0], errors="coerce").fillna(0)
+        df = df.assign(t=num).sort_values(["t", "team", "overall"])
     ids = list(res.class_avg)
     z = res.mastery.loc[df.index, ids]
     labels = [f"{n} {'⚑' if f else ''}" for n, f in zip(df["name"], df["flag"])]
@@ -236,41 +346,60 @@ def page_faculty():
 
 # ---------------- Student view ----------------
 def page_student():
-    sid = st.selectbox("Viewing as student", students.index, key="student",
+    faculty = role == "Faculty"
+    label = "Viewing as student" if faculty else "Signed in as (test login stub)"
+    sid = st.selectbox(label, students.index, key="student",
                        format_func=lambda s: f"{students.at[s, 'name']} · {students.at[s, 'team']}" +
-                                             (" (flagged)" if students.at[s, "flag"] else ""))
+                                             (" (flagged)" if faculty and students.at[s, "flag"] else ""))
     s = students.loc[sid]
     st.title(s["name"])
+    if not faculty:
+        st.caption("You see only your own progress. Your instructor sees the class view." + TEST_NOTE)
+    compare = st.toggle("Compare with the class", key="compare",
+                        help="Off by default. Many students prefer to track their own progress rather than rank "
+                             "against peers (Rets et al., 2021).")
     k = st.columns(5)
-    k[0].metric("Overall so far", f"{s['overall']}%", f"{s['overall'] - res.overall_avg} vs class", delta_color="normal")
+    k[0].metric("Overall so far", f"{s['overall']}%",
+                f"{s['overall'] - res.overall_avg} vs class" if compare else None, delta_color="normal")
     if "q1" in s and "q2" in s:
         k[1].metric("Quiz 1", f"{s['q1']}%")
         k[2].metric("Quiz 2", f"{s['q2']}%", f"{s['q2'] - s['q1']} points")
     k[3].metric("Pre-reads opened", f"{s['prereads']} of {s['sessions']}")
     k[4].metric("Late submissions", int(s["late"]))
 
+    focus = A.focus_list(res, sid, rules=rules)
     left, right = st.columns([1.1, 1])
     with left:
-        ai_block(f"stu_{sid}", A.student_summary_rule(res, sid), P.STUDENT_SYSTEM, A.student_facts(res, sid))
-        st.subheader("Your topics against the class")
-        st.caption("Bars are you. The red line is the class average.")
-        mine = {t: float(res.mastery.at[sid, t]) for t in res.class_avg}
-        st.plotly_chart(topic_bars(mine, marker=res.class_avg), width="stretch")
+        ai_block(f"stu_{sid}", A.student_summary_rule(res, sid, compare=compare, rules=rules), P.STUDENT_SYSTEM,
+                 A.student_facts(res, sid, compare=compare, rules=rules))
+        mine = {t: float(res.mastery.at[sid, t]) for t in res.class_avg if pd.notna(res.mastery.at[sid, t])}
+        if compare:
+            st.subheader("Your topics against the class")
+            st.caption("Bars are you. The red line is the class average.")
+            st.plotly_chart(topic_bars(mine, marker={t: res.class_avg[t] for t in mine}), width="stretch")
+        else:
+            st.subheader("Your topics")
+            st.caption(f"Your score by topic. Red bars are on your focus list; the dotted line is the {rules['target']}% target.")
+            st.plotly_chart(topic_bars(mine, highlight=[f["topic_id"] for f in focus],
+                                       vline=(rules["target"], f"Target {rules['target']}%")), width="stretch")
     with right:
         st.subheader("Focus before the end-term")
-        st.caption(f"Ranked by how far each topic sits below a {rules['target']}% target and below the class. "
+        st.caption(f"Topics under the {rules['target']}% target, biggest gap first. "
                    f"The end-term carries {RULES['end_term_weight']}% of the grade and covers every topic.")
-        for i, f in enumerate(A.focus_list(res, sid, rules=rules), 1):
+        if not focus:
+            st.success("You are at or above the target in every topic assessed so far.")
+        for i, f in enumerate(focus, 1):
             t = TOPIC_BY_ID[f["topic_id"]]
             with st.container(border=True):
                 st.markdown(f"**{i}. {t['name']}** · {t['sessions']}")
-                st.caption(f"You {f['you']}% · class {f['class']}% · "
+                st.caption(f"You {f['you']}%" + (f" · class {f['class']}%" if compare else "") + " · "
                            + (f"tested in {t['quiz']} and the end-term" if t.get("quiz") else "class work only so far"))
                 st.markdown("\n".join(f"- [{n}]({u})" for n, u in t["readings"]))
-        nxt = TOPIC_BY_ID["T8"]
-        with st.container(border=True):
-            st.markdown(f"**Next: {nxt['name']}** · {nxt['sessions']}")
-            st.markdown("\n".join(f"- [{n}]({u})" for n, u in nxt["readings"]))
+        nxt = next((t for t in TOPICS if t.get("pending")), None)
+        if nxt:
+            with st.container(border=True):
+                st.markdown(f"**Next: {nxt['name']}** · {nxt['sessions']}")
+                st.markdown("\n".join(f"- [{n}]({u})" for n, u in nxt["readings"]))
 
 
 # ---------------- Topic mapping ----------------
@@ -312,21 +441,31 @@ def keyword_tag(q: str) -> dict:
             "why": ("Matched: " + ", ".join(hits[best][:3])) if n else "No clear keyword: needs a person"}
 
 
+def save_tags():
+    try:
+        A.save_tags(TAGS_FILE, ss.tags)
+        return True
+    except OSError as e:
+        st.warning(f"Tags apply for this session but could not be saved to {TAGS_FILE.name}: {e}")
+        return False
+
+
 def page_mapping():
     st.title("Topic mapping")
     st.write("Topic-level insight needs every quiz question tagged to a topic, and most question banks are not. "
              "The AI suggests a topic for each question; the faculty member confirms or changes it. "
-             "Confirmed tags feed topic mastery straight away.")
+             "Confirmed tags feed topic mastery straight away and are saved for next time.")
     st.caption("Using " + llm.label())
     src = st.radio("Questions to tag", [f"Untagged questions in the LMS data ({len(res.untagged)})", "Paste new questions"],
                    horizontal=True)
+    texts, ids = [], []
     if src.startswith("Untagged"):
         qdf = res.untagged.reset_index(drop=True)
         if qdf.empty:
             st.success("Every quiz question has a topic tag.")
-            return
-        st.dataframe(qdf, hide_index=True, width="stretch")
-        ids, texts = qdf["question_id"].tolist(), qdf["question_text"].tolist()
+        else:
+            st.dataframe(qdf, hide_index=True, width="stretch")
+            ids, texts = qdf["question_id"].tolist(), qdf["question_text"].tolist()
     else:
         raw = st.text_area("One question per line", height=160,
                            value="An LLM judge prefers longer answers. What bias is this and how do you reduce it?\n"
@@ -334,7 +473,7 @@ def page_mapping():
         texts = [x.strip() for x in raw.splitlines() if x.strip()]
         ids = [f"NEW-{i+1:02d}" for i in range(len(texts))]
 
-    if st.button("Suggest topics" + (" with AI" if llm.available else ""), type="primary", disabled=not texts):
+    if texts and st.button("Suggest topics" + (" with AI" if llm.available else ""), type="primary"):
         with st.spinner("Reading the questions…"):
             sug = suggest(texts)
         ss.map_rows = pd.DataFrame([{"question_id": i, "question": q, "topic": s["topic"], "confidence": s["confidence"],
@@ -360,13 +499,22 @@ def page_mapping():
                 if not str(r["question_id"]).startswith("NEW-"):
                     ss.tags[r["question_id"]] = r["topic"]
             ss.map_rows = None
-            st.success("Tags applied. Topic mastery now includes these questions.")
+            if save_tags():
+                st.toast(f"Tags applied and saved to data/{TAGS_FILE.name}.")
             st.rerun()
         c2.download_button("Download tags (CSV)", edited[["question_id", "question", "topic", "confirm"]].to_csv(index=False).encode(),
                            "question_topic_tags.csv", "text/csv")
+
     if ss.tags:
-        st.info("Tags applied this session: " + ", ".join(f"{q} → {t}" for q, t in ss.tags.items()) +
-                ". In the full solution these are written back to the LMS question bank.")
+        st.subheader(f"Confirmed tags ({len(ss.tags)})")
+        st.dataframe(pd.DataFrame([{"question_id": q, "topic": f"{t} · {TOPIC_BY_ID[t]['short']}"}
+                                   for q, t in sorted(ss.tags.items())]), hide_index=True, width="stretch")
+        st.caption(f"Saved in data/{TAGS_FILE.name} and loaded when the app starts. "
+                   "In the full solution these are written back to the LMS question bank.")
+        if st.button("Clear all confirmed tags"):
+            ss.tags = {}
+            save_tags()
+            st.rerun()
 
 
 # ---------------- Ask about the class ----------------
@@ -411,22 +559,48 @@ def page_how():
                   "submission times, as exported from the Moodle gradebook and logs.")
     c[1].markdown("**2. Compute with rules people can check**\n\nTopic mastery, trends and support flags are plain "
                   "calculations in `analytics.py`. Every number traces back to the data.")
-    c[2].markdown("**3. AI writes; people decide**\n\nThe AI turns computed numbers into plain language and suggests "
-                  "question tags. An automatic check flags any number the AI wrote that is not in the data. "
-                  "Faculty review flags and confirm tags. Nothing touches grades.")
+    c[2].markdown("**3. AI writes; people decide**\n\nThe AI turns computed numbers into plain language, drafts recap "
+                  "plans and suggests question tags. An automatic check flags any number the AI wrote that is not in "
+                  "the data. Faculty review flags and confirm tags. Nothing touches grades.")
     st.subheader("This course's assessments")
     st.dataframe(pd.DataFrame(ASSESSMENTS, columns=["Component", "When", "Weight (%)", "Status"]), hide_index=True)
     st.subheader("Rules behind the numbers")
     st.markdown(f"""
 - **Topics** are the eight session pairs in the course outline.
-- **Mastery** = {int(RULES['quiz_weight']*100)}% from quiz questions tagged to the topic + {100-int(RULES['quiz_weight']*100)}% from the team's class-work score. Topics with no quiz yet use class work only.
-- **Weak topic**: under {rules['weak_below']}% and at least {RULES['weak_gap']} points under the class average.
+- **Mastery** = {int(RULES['quiz_weight']*100)}% from quiz questions tagged to the topic + {100-int(RULES['quiz_weight']*100)}% from the team's class-work score. Topics with no tagged quiz questions use class work only. A student who missed a quiz keeps their class-work score for its topics.
+- **Weak topic**: under {rules['weak_below']}% and at least {RULES['weak_gap']} points under the class average, on topics with tagged quiz questions.
 - **Support flag** when any of: {RULES['flag_many_weak']}+ weak topics with overall under {RULES['flag_many_weak_overall']}%; fewer than {rules['preread_very_low']} pre-reads opened; or two warning signs (several weak topics, under {RULES['preread_low']} pre-reads, {RULES['late_warn']}+ late submissions, a {RULES['quiz_drop']}-point quiz drop) with overall under {RULES['flag_two_signs_overall']}%.
 - **Focus list**: topics under the {rules['target']}% target, ranked by the gap to target plus half the gap to the class average.
+- **Topic trend**: the class score on each topic's tagged questions, per quiz, in course order.
+- **Recap plan**: a {sum(m for _, m in RECAP_BLOCKS)}-minute outline in fixed blocks ({", ".join(f"{p.split(':')[0].lower()} {m} min" for p, m in RECAP_BLOCKS)}), written from the topic name, its readings and class numbers only.
+- **Topic tags** confirmed in Topic mapping are saved to `data/tags.csv` and loaded at start.
+- **Student view** shows only the student's own numbers. Class comparison is a toggle, off by default. The *Role* switch is a stub for the LMS login: the student role sees only the student view and this page, with no flags.
 """)
     st.subheader("Data the tool expects")
     schema = pd.DataFrame([(k, ", ".join(sorted(v))) for k, v in A.REQUIRED.items()], columns=["File", "Columns"])
     st.dataframe(schema, hide_index=True, width="stretch")
+    st.markdown("""
+**Moodle exports** can be uploaded as they come out of Moodle (choose *Upload Moodle exports*). Files are recognised by their columns:
+
+- **Quiz Grades report** (Quiz → Results → Grades → download CSV), one per quiz. It carries the mark for each question (`Q. 1 /1.00` …). The quiz name is read from the file name. Unfinished attempts are dropped; with several attempts, the best is used.
+- **Gradebook export** (Grades → Export → Plain text). Grade items whose name includes a topic id (`T3`) or a topic's short name (`Coworkers`) are read as class work out of 10. An optional `Group` column gives teams. Late submissions are not in this export.
+- **activity_log.csv** in the format above (Moodle logs need the session calendar to decide "opened before class").
+- Optional **question bank CSV** (`question_id`, `question_text`, `topic_id`) for question text and existing tags.
+
+Every load runs a data check that lists missing files and columns, unknown ids and untagged questions.
+""")
+    st.subheader("Checking the AI")
+    st.markdown("`evaluate.py` runs each AI text type on a small test set of facts several times and checks every output: "
+                "no unsupported numbers, the right topic named, the student's first name, no class comparison when it is off, "
+                "no student names in faculty summaries, and a reading named in recap plans. Results go to `eval/results.csv`.")
+    if E.RESULTS.exists():
+        try:
+            summary = E.summarise(pd.read_csv(E.RESULTS))
+            st.dataframe(summary, hide_index=True, width="stretch")
+        except (pd.errors.ParserError, KeyError, ValueError) as e:
+            st.caption(f"Could not read eval/results.csv: {e}")
+    else:
+        st.caption("No results yet. Run `python evaluate.py --provider Gemini --runs 5`.")
     st.subheader("Data protection and responsible AI")
     st.markdown("""
 - Only data the programme office and IT authorise is used, and only what the pilot needs.

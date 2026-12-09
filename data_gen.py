@@ -114,5 +114,58 @@ def generate(out_dir="data/sample", seed=22105):
     return out
 
 
+def to_moodle(sample_dir="data/sample", out_dir="data/sample_moodle"):
+    """Write the sample data again in the shape of Moodle downloads, to demo and test moodle.py.
+
+    Produces one quiz Grades report per quiz, a gradebook export with a Group column and one
+    class-work item per topic, and activity_log.csv in the five-file format. Topic tags are not
+    exported (Moodle reports do not carry them), which is the problem Topic mapping solves.
+    One student gets an extra unfinished attempt, as real reports often have.
+    """
+    src, out = Path(sample_dir), Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    st = pd.read_csv(src / "students.csv")
+    q = pd.read_csv(src / "questions.csv")
+    resp = pd.read_csv(src / "quiz_responses.csv")
+    cw = pd.read_csv(src / "classwork.csv")
+    split = st["name"].str.rsplit(" ", n=1)
+    who = pd.DataFrame({"student_id": st["student_id"], "First name": split.str[0], "Surname": split.str[1],
+                        "Email address": st["student_id"].str.lower() + "@students.example.edu", "Group": st["team"]})
+
+    for quiz, qq in q.groupby("assessment"):
+        wide = resp[resp["question_id"].isin(qq["question_id"])].pivot(index="student_id", columns="question_id", values="marks")
+        cols = {qid: f"Q. {int(qid.split('-')[1])} /{m:.2f}" for qid, m in zip(qq["question_id"], qq["max_marks"])}
+        wide = wide[list(cols)].rename(columns=cols)
+        rep = who.drop(columns="Group").merge(wide, left_on="student_id", right_index=True).drop(columns="student_id")
+        rep.insert(3, "State", "Finished")
+        rep.insert(4, "Started on", "1 October 2026  10:00 AM")
+        rep.insert(5, "Completed", "1 October 2026  10:20 AM")
+        rep.insert(6, "Time taken", "20 mins")
+        rep.insert(7, f"Grade/{qq['max_marks'].sum():.2f}", wide.sum(axis=1).values)
+        avg = {c: "" for c in rep.columns}
+        avg["Surname"] = "Overall average"
+        for c in rep.columns[7:]:
+            avg[c] = f"{rep[c].mean():.2f}"
+            rep[c] = rep[c].map(lambda v: f"{v:.2f}")
+        extra = rep.iloc[[0]].copy()
+        extra["State"] = "In progress"
+        for c in rep.columns[7:]:
+            extra[c] = "-"
+        rep = pd.concat([rep, extra, pd.DataFrame([avg])], ignore_index=True)
+        rep.to_csv(out / f"AIPCS-{quiz}-grades.csv", index=False)
+
+    book = who.rename(columns={"Surname": "Last name"}).copy()
+    book.insert(3, "ID number", "")
+    for t in sorted(cw["topic_id"].unique()):
+        short = next(x["short"] for x in TOPICS if x["id"] == t)
+        book[f"Assignment: {t} {short} class work (Real)"] = book["student_id"].map(
+            cw[cw["topic_id"] == t].set_index("student_id")["team_score_out_of_10"]).map(lambda v: f"{v:.2f}")
+    book["Last downloaded from this course"] = "9 December 2026  09:00 AM"
+    book.drop(columns="student_id").to_csv(out / "AIPCS Grades.csv", index=False)
+    (out / "activity_log.csv").write_text((src / "activity_log.csv").read_text())
+    return out
+
+
 if __name__ == "__main__":
     print("Sample data written to", generate())
+    print("Moodle-format sample written to", to_moodle())

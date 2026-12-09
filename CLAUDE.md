@@ -23,8 +23,9 @@ real student or LMS records, and never commit real data.
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py                                     # http://localhost:8501
-python -m pytest -q                                      # 6 tests, all must pass
-python data_gen.py                                       # regenerate data/sample/*.csv (seeded, deterministic)
+python -m pytest -q                                      # 16 tests, all must pass
+python data_gen.py                                       # regenerate data/sample/*.csv and data/sample_moodle/ (seeded)
+python evaluate.py --provider None                       # AI eval harness (rules baseline); --provider Gemini --runs 5 with a key
 ```
 
 AI is optional. Without a key the app uses rule-based summaries and keyword tagging. To turn the AI on, set
@@ -34,7 +35,9 @@ in the sidebar. Model names live in `llm.DEFAULT_MODELS` and can be changed in t
 ## Architecture
 
 ```
-LMS exports (5 CSVs) -> analytics.py (rules: mastery, trends, flags, focus list)
+Moodle downloads -> moodle.py (adapter) ┐
+LMS exports (5 CSVs) ─────────────────────┴-> analytics.validation_report (data check)
+                     -> analytics.py (rules: mastery, trends, flags, focus list)
                      -> facts dict (aggregated numbers only)
                      -> llm.py + prompts.py (AI writes text from facts)
                      -> analytics.check_numbers (every number in AI text must exist in facts)
@@ -43,12 +46,14 @@ LMS exports (5 CSVs) -> analytics.py (rules: mastery, trends, flags, focus list)
 
 | File | Responsibility |
 |---|---|
-| `config.py` | Course data: topics, readings, assessment plan, and all thresholds in `RULES`. Edit this to pilot another course. |
-| `data_gen.py` | Seeded generator for test data shaped like Moodle exports. 4 questions are deliberately left untagged (`UNTAGGED`). |
-| `analytics.py` | Pure functions: `load_folder`, `validate`, `apply_tags`, `compute -> Result`, `focus_list`, `cohort_facts`, `student_facts`, rule-based summaries, `check_numbers`. No Streamlit imports. |
+| `config.py` | Course data: topics, readings, assessment plan, all thresholds in `RULES`, recap time blocks in `RECAP_BLOCKS`. Edit this to pilot another course. |
+| `data_gen.py` | Seeded generator for test data. 4 questions are deliberately left untagged (`UNTAGGED`). `to_moodle()` writes the same data as Moodle downloads to `data/sample_moodle/`. |
+| `analytics.py` | Pure functions: `load_folder`, `validate`, `validation_report`, `load_tags`/`save_tags`, `apply_tags`, `compute -> Result` (incl. `topic_trend`, `classwork_avg`), `focus_list`, `cohort_facts`, `student_facts(compare=)`, `recap_facts`, rule-based summaries and `recap_rule`, `check_numbers`. No Streamlit imports. |
+| `moodle.py` | Moodle adapter: quiz Grades reports + gradebook export (+ activity_log.csv, optional question bank) -> five-file data. Files recognised by columns (`kind_of`). Pure. |
+| `evaluate.py` | Eval harness: `build_cases`, `score`, `run`, `summarise`; appends to `eval/results.csv`. |
 | `llm.py` | `LLM` class over Gemini (`google-genai`) and Claude (`anthropic`); `complete`, `complete_json`, `parse_json`; raises `LLMError`. |
 | `prompts.py` | System prompts. Every prompt hands the model facts and forbids new numbers. |
-| `app.py` | Streamlit UI. Five pages selected by `st.session_state.page`. |
+| `app.py` | Streamlit UI. Five pages selected by `st.session_state.page`; Faculty/Student role stub. |
 | `tests/test_app.py` | Logic tests plus an `AppTest` render of every page. |
 
 **Data schema** (`analytics.REQUIRED`):
@@ -64,8 +69,11 @@ LMS exports (5 CSVs) -> analytics.py (rules: mastery, trends, flags, focus list)
 **Mastery rule:** for a topic with tagged quiz questions, mastery = 75% quiz score on those questions + 25% team
 class-work score. Topics without quiz questions use class work only. T8 (Sessions 15–16) is not yet assessed.
 
-**Session state keys in app.py:** `page`, `tags` (question_id -> topic_id, confirmed by faculty), `reviewed` (set of
-flagged student ids), `ai_text` (cached AI outputs by key), `chat`, `student`, `map_rows`.
+**Session state keys in app.py:** `page`, `tags` (question_id -> topic_id, confirmed by faculty, loaded from and saved
+to `data/tags.csv`), `reviewed` (set of flagged student ids), `ai_text` (cached AI outputs keyed by block + hash of
+facts), `chat`, `student`, `map_rows`, `loaded` (last data faculty loaded; reused by the student role), and widget
+keys kept alive while hidden: `role`, `source`, `moodle_sample`, `compare`, `rule_target`, `rule_weak_below`,
+`rule_preread_very_low`.
 
 ## Rules to keep (these are the design principles in the report)
 
@@ -90,16 +98,17 @@ flagged student ids), `ai_text` (cached AI outputs by key), `chat`, `student`, `
 
 ## Backlog (in priority order)
 
-1. **Persist topic tags.** Write confirmed tags to `data/tags.csv` and load them at start, so tagging survives a restart.
-2. **Optional class comparison** in the student view (toggle, off by default), per rule 6.
-3. **Moodle export adapter.** Map Moodle's quiz "Responses" report and gradebook export to the five-file schema, with a validation report that lists missing columns.
-4. **Topic trend chart.** Mastery by topic across Quiz 1 and Quiz 2 in the faculty view.
-5. **AI recap planner.** For the weakest topic, the AI drafts a 10-minute recap outline from the topic name, readings and class numbers only, with a number check.
-6. **Evaluation harness** (ties to course Sessions 9–10). A small test set of facts plus expected properties; run the AI summaries N times and report the share with zero unsupported numbers and correct topic named. Save results to `eval/results.csv`.
+Done: 1 persist topic tags (`data/tags.csv`), 2 optional class comparison (toggle, off by default), 3 Moodle export
+adapter (`moodle.py` + `validation_report`), 4 topic trend chart, 5 AI recap planner, 6 evaluation harness
+(`evaluate.py`), 8 role stub.
+
+Open:
+
 7. **Multi-course support.** Move course config to `courses/<code>.yaml` and add a course selector.
-8. **Role stub.** A simple faculty/student switch so the student view shows only that student's own data.
 9. **Exports.** Download a one-page faculty summary as PDF.
 10. **Deploy** to Streamlit Community Cloud (repo on GitHub; key in app secrets).
+11. **Moodle logs.** Turn the raw Moodle log export into `activity_log.csv` using a session calendar in config.
+12. **Live AI eval.** Run `python evaluate.py --provider Gemini --runs 5` with a key and tune prompts until every check passes.
 
 ## Definition of done
 

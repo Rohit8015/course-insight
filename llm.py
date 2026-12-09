@@ -13,6 +13,7 @@ import os
 import re
 
 DEFAULT_MODELS = {"Gemini": "gemini-2.5-flash", "Claude": "claude-haiku-5-5"}
+GEMINI_THINKING_HEADROOM = 2048
 
 
 class LLMError(RuntimeError):
@@ -53,10 +54,12 @@ class LLM:
                 from google import genai
                 from google.genai import types
                 client = genai.Client(api_key=self.api_key)
+                # Gemini 2.5+ models count "thinking" tokens against max_output_tokens, which can leave
+                # an empty answer. Give headroom; the prompts themselves keep the answers short.
                 r = client.models.generate_content(
                     model=self.model, contents=user,
                     config=types.GenerateContentConfig(system_instruction=system, temperature=temperature,
-                                                       max_output_tokens=max_tokens))
+                                                       max_output_tokens=max_tokens + GEMINI_THINKING_HEADROOM))
                 text = r.text or ""
             else:
                 import anthropic

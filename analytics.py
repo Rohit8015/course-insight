@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from config import ASSESSED, COURSE, RULES, TOPIC_BY_ID, TOPICS
+from config import COURSE, RECAP_BLOCKS, RULES, TOPIC_BY_ID, TOPICS
 
 REQUIRED = {
     "students": {"student_id", "name", "team"},
@@ -45,6 +45,100 @@ def validate(data: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     return data
 
 
+# ---------- Validation report: lists every problem instead of stopping at the first ----------
+
+BLOCKING = {"Missing", "Missing columns"}
+
+
+def validation_report(data: dict[str, pd.DataFrame]) -> list[dict]:
+    """Check the five files and return one row per finding: file, status, rows, detail.
+
+    Status is OK, Missing or Missing columns (these block the analysis), Check (probably a
+    data problem, analysis still runs) or Note (for information).
+    """
+    rows, ok = [], set()
+    for name, cols in REQUIRED.items():
+        df = data.get(name)
+        if df is None:
+            rows.append({"file": f"{name}.csv", "status": "Missing", "rows": 0, "detail": "File not provided"})
+            continue
+        missing = sorted(cols - set(df.columns))
+        if missing:
+            rows.append({"file": f"{name}.csv", "status": "Missing columns", "rows": len(df),
+                         "detail": "Missing: " + ", ".join(missing)})
+            continue
+        ok.add(name)
+        rows.append({"file": f"{name}.csv", "status": "OK", "rows": len(df), "detail": ""})
+
+    def add(file, status, detail):
+        rows.append({"file": f"{file}.csv", "status": status, "rows": None, "detail": detail})
+
+    ids = set(data["students"]["student_id"].astype(str)) if "students" in ok else None
+    for name in ("quiz_responses", "classwork", "activity_log"):
+        if ids is not None and name in ok:
+            unknown = set(data[name]["student_id"].astype(str)) - ids
+            if unknown:
+                add(name, "Check", f"{len(unknown)} student ids not in students.csv, e.g. {sorted(unknown)[0]}")
+    if ids is not None and "activity_log" in ok:
+        none = ids - set(data["activity_log"]["student_id"].astype(str))
+        if none:
+            add("activity_log", "Check", f"{len(none)} students have no activity rows, so they count 0 pre-reads")
+    if "questions" in ok:
+        topics = data["questions"]["topic_id"].fillna("").astype(str).str.strip()
+        unknown = sorted(set(topics[(topics != "") & ~topics.isin(TOPIC_BY_ID)]))
+        if unknown:
+            add("questions", "Check", f"Topic ids not in config.TOPICS: {', '.join(unknown)} (treated as untagged)")
+        untagged = int((~topics.isin(TOPIC_BY_ID)).sum())
+        if untagged:
+            add("questions", "Note", f"{untagged} questions have no topic tag; tag them in Topic mapping")
+    if {"questions", "quiz_responses"} <= ok:
+        q = data["questions"].set_index("question_id")
+        resp = data["quiz_responses"]
+        unknown = set(resp["question_id"]) - set(q.index)
+        if unknown:
+            add("quiz_responses", "Check", f"{len(unknown)} question ids not in questions.csv, e.g. {sorted(unknown)[0]}")
+        maxm = pd.to_numeric(resp["question_id"].map(q["max_marks"]), errors="coerce")
+        over = int((pd.to_numeric(resp["marks"], errors="coerce") > maxm).sum())
+        if over:
+            add("quiz_responses", "Check", f"{over} answers score above the question's max_marks")
+    if "classwork" in ok:
+        unknown = sorted(set(data["classwork"]["topic_id"].astype(str)) - set(TOPIC_BY_ID))
+        if unknown:
+            add("classwork", "Check", f"Topic ids not in config.TOPICS: {', '.join(unknown)} (ignored)")
+    return rows
+
+
+def report_blocks(report: list[dict]) -> bool:
+    return any(r["status"] in BLOCKING for r in report)
+
+
+# ---------- Topic tags confirmed by faculty (persisted to data/tags.csv) ----------
+
+TAG_COLUMNS = ["question_id", "topic_id"]
+
+
+def load_tags(path: str | Path) -> dict[str, str]:
+    """Read confirmed tags. A missing or unreadable file means no tags; unknown topics are dropped."""
+    path = Path(path)
+    if not path.exists():
+        return {}
+    try:
+        df = pd.read_csv(path, dtype=str)
+    except (pd.errors.EmptyDataError, pd.errors.ParserError, OSError):
+        return {}
+    if not set(TAG_COLUMNS) <= set(df.columns):
+        return {}
+    df = df.dropna(subset=TAG_COLUMNS)
+    return {r.question_id.strip(): r.topic_id.strip() for r in df.itertuples() if r.topic_id.strip() in TOPIC_BY_ID}
+
+
+def save_tags(path: str | Path, tags: dict[str, str]) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = sorted((q, t) for q, t in tags.items() if t in TOPIC_BY_ID)
+    pd.DataFrame(rows, columns=TAG_COLUMNS).to_csv(path, index=False)
+
+
 def apply_tags(questions: pd.DataFrame, tags: dict[str, str]) -> pd.DataFrame:
     """Return questions with confirmed topic tags from Topic mapping applied."""
     q = questions.copy()
@@ -64,6 +158,8 @@ class Result:
     quiz_avg: dict[str, int]
     untagged: pd.DataFrame
     overall_avg: int
+    topic_trend: list[dict] = field(default_factory=list)    # class quiz % per (topic, quiz), course order
+    classwork_avg: dict[str, int] = field(default_factory=dict)
     flagged: pd.DataFrame = field(default=None)
 
 
@@ -87,16 +183,19 @@ def compute(data: dict[str, pd.DataFrame], tags: dict[str, str] | None = None, r
     tagged = resp[resp["topic_id"].isin(TOPIC_BY_ID)]
     quiz_topic = (tagged.groupby(["student_id", "topic_id"])["marks"].sum()
                   / tagged.groupby(["student_id", "topic_id"])["max_marks"].sum() * 100).unstack()
+    quiz_topic = quiz_topic.reindex(st["student_id"])
     cw_topic = cw.pivot_table(index="student_id", columns="topic_id", values="team_score_out_of_10", aggfunc="mean") * 10
+    cw_topic = cw_topic.reindex(st["student_id"])
 
     mastery = pd.DataFrame(index=st["student_id"])
     evidence = {}
     for t in TOPICS:
         tid = t["id"]
         has_q = tid in quiz_topic.columns and quiz_topic[tid].notna().any()
-        has_cw = tid in cw_topic.columns
+        has_cw = tid in cw_topic.columns and cw_topic[tid].notna().any()
         if has_q and has_cw:
-            mastery[tid] = R["quiz_weight"] * quiz_topic[tid] + (1 - R["quiz_weight"]) * cw_topic[tid]
+            # A student who missed the quiz keeps their class-work score rather than no score.
+            mastery[tid] = (R["quiz_weight"] * quiz_topic[tid] + (1 - R["quiz_weight"]) * cw_topic[tid]).fillna(cw_topic[tid])
             n_items = int(q[q["topic_id"] == tid].shape[0])
             evidence[tid] = f"{n_items} quiz questions + class work"
         elif has_q:
@@ -114,14 +213,25 @@ def compute(data: dict[str, pd.DataFrame], tags: dict[str, str] | None = None, r
     class_avg = {tid: int(round(mastery[tid].mean())) for tid in assessed_ids}
     below_50 = {tid: int((mastery[tid] < 50).sum()) for tid in assessed_ids}
 
+    # Class quiz score on each topic's tagged questions, per quiz (the topic trend chart).
+    order = {t["id"]: i for i, t in enumerate(TOPICS)}
+    per = tagged.groupby(["topic_id", "assessment", "student_id"])[["marks", "max_marks"]].sum()
+    by_tq = (per["marks"] / per["max_marks"] * 100).groupby(level=[0, 1]).mean()
+    n_q = q[q["topic_id"].isin(TOPIC_BY_ID)].groupby(["topic_id", "assessment"]).size()
+    topic_trend = sorted(({"topic_id": t, "assessment": a, "quiz_pct": int(round(v)), "questions": int(n_q.get((t, a), 0))}
+                          for (t, a), v in by_tq.items()), key=lambda r: (order[r["topic_id"]], r["assessment"]))
+    classwork_avg = {tid: int(round(cw_topic[tid].mean())) for tid in cw_topic.columns
+                     if tid in TOPIC_BY_ID and cw_topic[tid].notna().any()}
+
     st = st.set_index("student_id")
-    st["overall"] = mastery[assessed_ids].mean(axis=1).round().astype(int)
+    st["overall"] = mastery[assessed_ids].mean(axis=1).fillna(0).round().astype(int)
     st["prereads"] = act.groupby("student_id")["preread_opened_before_class"].sum()
     st["sessions"] = act.groupby("student_id")["session"].nunique()
     st["late"] = cw.groupby("student_id")["submitted_late"].sum()
-    st[["prereads", "late"]] = st[["prereads", "late"]].fillna(0).astype(int)
+    st[["prereads", "sessions", "late"]] = st[["prereads", "sessions", "late"]].fillna(0).astype(int)
 
-    quiz_topics = [t["id"] for t in TOPICS if t.get("quiz") and t["id"] in assessed_ids]
+    # Weak-topic checks use topics that have quiz evidence in this data.
+    quiz_topics = [tid for tid in assessed_ids if "quiz" in evidence[tid]]
     reasons, flags = [], []
     for sid, row in st.iterrows():
         weak = [tid for tid in quiz_topics
@@ -147,13 +257,20 @@ def compute(data: dict[str, pd.DataFrame], tags: dict[str, str] | None = None, r
     rate = (act.groupby("session")["preread_opened_before_class"].mean() * 100).round().astype(int).tolist()
     untagged = q[~q["topic_id"].isin(TOPIC_BY_ID)][["question_id", "assessment", "question_text"]]
     res = Result(students=st, mastery=mastery, class_avg=class_avg, below_50=below_50, evidence=evidence,
-                 preread_rate=rate, quiz_avg=quiz_avg, untagged=untagged, overall_avg=int(round(st["overall"].mean())))
+                 preread_rate=rate, quiz_avg=quiz_avg, untagged=untagged, overall_avg=int(round(st["overall"].mean())),
+                 topic_trend=topic_trend, classwork_avg=classwork_avg)
     res.flagged = st[st["flag"]].sort_values("overall")
     return res
 
 
+def quiz_topic_ids(res: Result) -> list[str]:
+    """Assessed topics whose mastery includes tagged quiz questions."""
+    return [tid for tid in res.class_avg if "quiz" in res.evidence[tid]]
+
+
 def weakest_topics(res: Result, n=2):
-    ids = [tid for tid in res.class_avg if TOPIC_BY_ID[tid].get("quiz")]
+    """Weakest topics by class average. Uses quiz-assessed topics; falls back to all assessed topics."""
+    ids = quiz_topic_ids(res) or list(res.class_avg)
     return sorted(ids, key=lambda t: res.class_avg[t])[:n]
 
 
@@ -169,8 +286,8 @@ def focus_list(res: Result, sid: str, n=3, rules: dict | None = None):
     items = []
     for tid, avg in res.class_avg.items():
         m = res.mastery.at[sid, tid]
-        if m < R["target"]:
-            score = (R["target"] - m) + max(0, avg - m) * 0.5 - (0 if TOPIC_BY_ID[tid].get("quiz") else 6)
+        if pd.notna(m) and m < R["target"]:
+            score = (R["target"] - m) + max(0, avg - m) * 0.5 - (0 if "quiz" in res.evidence[tid] else 6)
             items.append({"topic_id": tid, "you": int(m), "class": avg, "score": score})
     return sorted(items, key=lambda x: -x["score"])[:n]
 
@@ -190,62 +307,114 @@ def cohort_facts(res: Result) -> dict:
     }
 
 
-def student_facts(res: Result, sid: str) -> dict:
+def student_facts(res: Result, sid: str, compare: bool = False, rules: dict | None = None) -> dict:
+    """Facts for one student's note. Class numbers are included only when the student turns comparison on."""
     row = res.students.set_index("student_id").loc[sid]
-    return {
+    topics = []
+    for t, a in res.class_avg.items():
+        m = res.mastery.at[sid, t]
+        if pd.notna(m):
+            topics.append({"topic": TOPIC_BY_ID[t]["name"], "you_pct": int(m), **({"class_pct": a} if compare else {})})
+    facts = {
         "first_name": row["name"].split()[0], "course": COURSE["name"], "as_of": COURSE["as_of"],
-        "overall_pct": int(row["overall"]), "class_overall_pct": res.overall_avg,
-        "topics": [{"topic": TOPIC_BY_ID[t]["name"], "you_pct": int(res.mastery.at[sid, t]), "class_pct": a}
-                   for t, a in res.class_avg.items()],
+        "overall_pct": int(row["overall"]),
+        "topics": topics,
         "quiz_pct": {k: int(row[k]) for k in ("q1", "q2") if k in row},
         "prereads_opened": f"{row['prereads']} of {row['sessions']}", "late_submissions": int(row["late"]),
         "focus_list": [{"topic": TOPIC_BY_ID[f["topic_id"]]["name"], "sessions": TOPIC_BY_ID[f["topic_id"]]["sessions"],
                         "you_pct": f["you"], "readings": [r[0] for r in TOPIC_BY_ID[f["topic_id"]]["readings"]]}
-                       for f in focus_list(res, sid)],
+                       for f in focus_list(res, sid, rules=rules)],
         "next_sessions": "Sessions 15–16: Business case, adoption and risk", "end_term_weight_pct": RULES["end_term_weight"],
+    }
+    if compare:
+        facts["class_overall_pct"] = res.overall_avg
+    return facts
+
+
+def recap_facts(res: Result, tid: str) -> dict:
+    """Facts for a recap plan: topic name, readings and class numbers only (no student data, no question text)."""
+    t = TOPIC_BY_ID[tid]
+    return {
+        "topic": t["name"], "sessions": t["sessions"], "students": int(len(res.students)),
+        "class_average_pct": res.class_avg[tid], "students_below_50": res.below_50[tid], "evidence": res.evidence[tid],
+        "quiz_results": [{"assessment": r["assessment"], "class_quiz_pct": r["quiz_pct"], "questions": r["questions"]}
+                         for r in res.topic_trend if r["topic_id"] == tid],
+        "class_work_pct": res.classwork_avg.get(tid),
+        "readings": [r[0] for r in t["readings"]],
+        "total_minutes": sum(m for _, m in RECAP_BLOCKS),
+        "blocks": [{"part": p, "minutes": m} for p, m in RECAP_BLOCKS],
     }
 
 
 # ---------- Rule-based summaries (used when no AI is configured, and as a fallback) ----------
 
 def faculty_summary_rule(res: Result) -> str:
-    w1, w2 = weakest_topics(res)
-    t1, t2 = TOPIC_BY_ID[w1], TOPIC_BY_ID[w2]
+    ws = weakest_topics(res)
+    if not ws:
+        return "No topic has been assessed yet, so there is nothing to summarise."
     n = len(res.students)
+    t1 = TOPIC_BY_ID[ws[0]]
+    text = (f"{t1['name']} ({t1['sessions']}) is the weakest topic at {res.class_avg[ws[0]]}% on average, with "
+            f"{res.below_50[ws[0]]} of {n} students below 50%. ")
+    if len(ws) > 1:
+        text += f"{TOPIC_BY_ID[ws[1]]['name']} follows at {res.class_avg[ws[1]]}%. "
     qa = list(res.quiz_avg.values())
-    rc = reason_counts(res)
-    top_reason, top_n = next(iter(rc.items())) if rc else ("none", 0)
-    pr = res.preread_rate
-    text = (f"{t1['name']} ({t1['sessions']}) is the weakest topic at {res.class_avg[w1]}% on average, with "
-            f"{res.below_50[w1]} of {n} students below 50%. {t2['name']} follows at {res.class_avg[w2]}%. ")
     if len(qa) >= 2:
         text += f"The class average moved from {qa[0]}% on Quiz 1 to {qa[1]}% on Quiz 2. "
+    rc = reason_counts(res)
+    top_reason, top_n = next(iter(rc.items())) if rc else ("none", 0)
     text += f"{len(res.flagged)} students may need support; the most common reason is {top_reason} ({top_n} of them). "
-    text += (f"Pre-read opens went from {pr[0]}% before Session 1 to {pr[-1]}% before Session {len(pr)}, so a short recap of "
-             f"{t1['short'].lower()} before the end-term may help.")
+    pr = res.preread_rate
+    if pr:
+        text += (f"Pre-read opens went from {pr[0]}% before Session 1 to {pr[-1]}% before Session {len(pr)}, so a short "
+                 f"recap of {t1['short'].lower()} before the end-term may help.")
     if len(res.untagged):
         text += f" {len(res.untagged)} quiz questions have no topic tag yet and are left out of topic mastery."
     return text
 
 
-def student_summary_rule(res: Result, sid: str) -> str:
+def student_summary_rule(res: Result, sid: str, compare: bool = False, rules: dict | None = None) -> str:
     row = res.students.set_index("student_id").loc[sid]
     first = row["name"].split()[0]
-    best = max(res.class_avg, key=lambda t: res.mastery.at[sid, t] - res.class_avg[t])
-    f = focus_list(res, sid)
-    text = (f"{first}, your best topic so far is {TOPIC_BY_ID[best]['name']} at {int(res.mastery.at[sid, best])}%, "
-            f"with a class average of {res.class_avg[best]}%. ")
+    mine = {t: res.mastery.at[sid, t] for t in res.class_avg if pd.notna(res.mastery.at[sid, t])}
+    text = f"{first}, "
+    if mine:
+        best = (max(mine, key=lambda t: mine[t] - res.class_avg[t]) if compare else max(mine, key=mine.get))
+        text += f"your best topic so far is {TOPIC_BY_ID[best]['name']} at {int(mine[best])}%"
+        text += f", with a class average of {res.class_avg[best]}%. " if compare else ". "
+    f = focus_list(res, sid, rules=rules)
     if f:
         t = TOPIC_BY_ID[f[0]["topic_id"]]
         text += (f"Your biggest opportunity is {t['name']} ({t['sessions']}) at {f[0]['you']}%, so start there: the end-term "
                  f"carries {RULES['end_term_weight']}% of the grade and covers every topic. ")
     else:
         text += "You are at or above the target in every topic assessed so far, so use revision to stretch your strongest areas. "
-    if row["prereads"] >= 11:
+    if row["prereads"] >= RULES["preread_good"]:
         text += f"You have opened {row['prereads']} of {row['sessions']} pre-reads; keep that up for Sessions 15–16."
     else:
         text += f"You have opened {row['prereads']} of {row['sessions']} pre-reads, so reading ahead for Sessions 15–16 is an easy win."
     return text
+
+
+def recap_rule(facts: dict) -> str:
+    """A template recap outline built only from the recap facts."""
+    mins = {b["part"]: b["minutes"] for b in facts["blocks"]}
+    parts = list(mins)
+    quiz = facts["quiz_results"][0] if facts["quiz_results"] else None
+    hook = (f"The class averages {facts['class_average_pct']}% on this topic and {facts['students_below_50']} of "
+            f"{facts['students']} students are below 50%.")
+    if quiz:
+        hook += f" On {quiz['assessment']} the class scored {quiz['class_quiz_pct']}% on its {quiz['questions']} questions."
+    practice = (f"Pairs answer one short question in the style of {quiz['assessment']}, then compare answers with the next pair."
+                if quiz else "Pairs do one short class-work style task, then compare with the next pair.")
+    lines = [f"**{facts['total_minutes']}-minute recap: {facts['topic']}** ({facts['sessions']})", ""]
+    body = [hook + " Ask the room where the reasoning usually breaks.",
+            f"Walk through the core idea of {facts['topic'].lower()} with one worked example from the course case.",
+            practice,
+            "Point to the readings: " + "; ".join(f"*{r}*" for r in facts["readings"]) + "."]
+    for i, (part, text) in enumerate(zip(parts, body), 1):
+        lines.append(f"{i}. **{part}** ({mins[part]} min). {text}")
+    return "\n".join(lines)
 
 
 # ---------- Output check: every number the AI writes must exist in the facts ----------

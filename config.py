@@ -65,5 +65,15 @@ RULES = {
     "flag_many_weak": 4,          # weak topics that raise a flag ...
     "flag_many_weak_overall": 52, # ... when overall is under this
     "flag_two_signs_overall": 55, # two warning signs raise a flag when overall is under this
+    "preread_good": 11,           # pre-reads opened that the student note praises
     "end_term_weight": 30,
 }
+
+# Ten-minute recap plan for a weak topic: (part, minutes). The AI fills in the content;
+# the time blocks stay fixed so every number in the plan can be checked.
+RECAP_BLOCKS = [
+    ("Hook: show where the class stands", 2),
+    ("Re-teach the core idea with one worked example", 4),
+    ("Quick practice in pairs", 3),
+    ("Close: point to the readings", 1),
+]
