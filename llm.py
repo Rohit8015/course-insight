@@ -20,12 +20,25 @@ class LLMError(RuntimeError):
     pass
 
 
+SECRETS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".streamlit", "secrets.toml")
+
+
+def local_secrets() -> dict:
+    """Read .streamlit/secrets.toml outside Streamlit (e.g. for evaluate.py). Missing or broken file -> {}."""
+    try:
+        import tomllib
+        with open(SECRETS_FILE, "rb") as f:
+            return tomllib.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
 def key_from_env(provider: str, secrets=None) -> str:
     names = {"Gemini": ["GEMINI_API_KEY", "GOOGLE_API_KEY"], "Claude": ["ANTHROPIC_API_KEY"]}.get(provider, [])
     for n in names:
         try:
-            if secrets is not None and n in secrets:
-                return str(secrets[n])
+            if secrets is not None and n in secrets and str(secrets[n]).strip():
+                return str(secrets[n]).strip()
         except Exception:
             pass
         if os.environ.get(n):

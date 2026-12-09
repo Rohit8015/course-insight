@@ -29,7 +29,7 @@ import pandas as pd
 import analytics as A
 import prompts as P
 from config import TOPIC_BY_ID
-from llm import DEFAULT_MODELS, LLM, LLMError, key_from_env
+from llm import DEFAULT_MODELS, LLM, LLMError, key_from_env, local_secrets
 
 ROOT = Path(__file__).parent
 SAMPLE = ROOT / "data" / "sample"
@@ -149,9 +149,10 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     llm = None
     if a.provider != "None":
-        llm = LLM(a.provider, key_from_env(a.provider), a.model or DEFAULT_MODELS[a.provider])
+        llm = LLM(a.provider, key_from_env(a.provider, local_secrets()), a.model or DEFAULT_MODELS[a.provider])
         if not llm.available:
-            print(f"No key found for {a.provider}. Set it as an environment variable, or use --provider None.")
+            print(f"No key found for {a.provider}. Add it to .streamlit/secrets.toml or set it as an "
+                  "environment variable, or use --provider None.")
             return 1
     cases = build_cases()
     df = run(cases, llm, a.runs)
