@@ -27,7 +27,7 @@ real student or LMS records, and never commit real data.
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py                                     # http://localhost:8501
-python -m pytest -q                                      # 33 tests, all must pass
+python -m pytest -q                                      # 36 tests, all must pass
 python data_gen.py                                       # regenerate test data for every course (seeded, deterministic)
 python evaluate.py --provider None                       # AI eval harness (rules baseline); --provider Gemini --runs 5 with a key
 ```
@@ -90,6 +90,7 @@ cannot open it.
 1. **The AI never calculates.** All numbers come from `analytics.py`. The model receives only aggregated facts
    (`cohort_facts`, `student_facts`), never raw rows or CSVs.
 2. **Every AI text goes through `check_numbers`** before it is shown, and any unsupported number is flagged on screen.
+   It also reads numbers written as words (tens and teens always; one to nine only before percent/points/students).
 3. **Every AI feature has a rule-based fallback.** The app must run fully with no API key and must not crash on API errors.
 4. **People decide.** Flags are suggestions for faculty review; nothing is sent to students; nothing touches grades.
 5. **Explainable.** Every flag shows its reasons; thresholds live in `config.RULES`, not scattered in code.
@@ -112,13 +113,14 @@ Done: 1 persist topic tags, 2 optional class comparison (toggle, off by default)
 + `validation_report`), 4 topic trend chart, 5 AI recap planner (key ideas from the course file), 6 evaluation harness
 (`evaluate.py`, paced with rate-limit retries), 7 multi-course support (`courses/*.yaml` + selector), 8 role stub,
 9 one-page PDF summary (`report.py`), Course setup page, `final_assessment` per course. Live Gemini eval
-(`gemini-2.5-flash`, paced): 39/39 checks passed on the default course.
+(`gemini-2.5-flash`, paced, 3 runs): AIPCS 38/39 (1 API error), INF501 39/39, INF533 39/39; no unsupported
+numbers in any output. The comparison check ignores "the class notes/slides".
 
 Open:
 
-10. **Deploy** to Streamlit Community Cloud (repo on GitHub; key in app secrets).
+10. ~~Deploy~~ Done: https://course-insight-gamy2un5t6chajxrqwarc6.streamlit.app/ (redeploys on every push to `main`; Gemini key in the app's secrets).
 11. **Moodle logs.** Turn the raw Moodle log export into `activity_log.csv` using a session calendar in config.
-12. **Live AI eval on the other courses.** `python evaluate.py --provider Gemini --course INF501-PPM-022` (and INF533).
+12. ~~Live AI eval on the other courses~~ Done (see above).
 13. **Persist courses added in the hosted app** (e.g. commit via the GitHub API, or an external store).
 
 ## Definition of done

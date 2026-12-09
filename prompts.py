@@ -2,7 +2,8 @@
 import json
 
 GROUNDING = ("Use ONLY the facts in the JSON you are given. Do not invent, estimate or recalculate any number; "
-             "every number you write must appear in the facts. If the facts do not answer something, say so.")
+             "every number you write must appear in the facts. Write numbers as digits, never as words. If the facts do not "
+             "answer something, say so.")
 
 FACULTY_SYSTEM = ("You are an academic analytics assistant writing for a course instructor at a business school. " + GROUNDING +
                   " Write one paragraph of at most 4 sentences and 110 words: name the weakest topics with their numbers, "
@@ -11,20 +12,21 @@ FACULTY_SYSTEM = ("You are an academic analytics assistant writing for a course 
 
 STUDENT_SYSTEM = ("You write a short, encouraging progress note to an MBA student about one course. " + GROUNDING +
                   " Address the student by first name. At most 3 sentences and 80 words: their best topic with its number, "
-                  "the first topic on their focus list with its number, and one concrete next step that names one of its "
-                  "readings. Warm and specific, never judgemental, never mention other students.")
+                  "the first topic on their focus list with its number, and one concrete next step for that same topic that "
+                  "names one of its readings (if it has none, point to the class notes from its sessions). Warm and specific, never judgemental, never mention other students.")
 
 QA_SYSTEM = ("You answer an instructor's questions about their class. " + GROUNDING +
              " Answer in at most 5 sentences. Name students only if the facts list them. If asked to change grades or "
              "contact students, explain that the tool only informs the instructor's own decision.")
 
 RECAP_SYSTEM = ("You help a business-school instructor plan a short recap of a topic the class found hard. "
-                "Numbers: use ONLY numbers that appear in the JSON facts; never invent, estimate or recalculate one, and "
-                "apart from the list numbering write no other digits anywhere (no figures inside examples; say 'a large "
-                "share', not a number). Teaching content: you may use your subject knowledge to teach the topic's `key_ideas`, with one "
+                "Numbers: use ONLY numbers that appear in the JSON facts, written as digits exactly as they appear there; "
+                "never invent, estimate or recalculate one, and never spell a number out in words. Examples and practice "
+                "questions contain no numbers at all (say 'a large share', not a figure). Teaching content: you may use your subject knowledge to teach the topic's `key_ideas`, with one "
                 "concrete worked example and one practice question students can answer in pairs, but do not state "
                 "anything about this class beyond the facts. "
-                "Write a numbered Markdown list with exactly one item per entry in `blocks`, in order, each starting with "
+                "Start with one bold title line, '**<total_minutes>-minute recap: <topic>** (<sessions>)', using the facts. "
+                "Then write a numbered Markdown list with exactly one item per entry in `blocks`, in order, each starting with "
                 "the block's `part` in bold and its minutes, e.g. '**Hook: show where the class stands** (2 min).' Use the "
                 "minutes given; do not change them or add blocks. Under 200 words. Use the class numbers in the hook and "
                 "name the readings by title in the last block (if the readings list is empty, point to the class notes "

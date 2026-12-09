@@ -444,8 +444,31 @@ def _numbers_in(obj) -> set[int]:
     return {int(x) for x in re.findall(r"\d+", json.dumps(obj, ensure_ascii=False))}
 
 
+_UNITS = "one two three four five six seven eight nine".split()
+_TEENS = "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+_WORD_VALUE = {**{w: i + 1 for i, w in enumerate(_UNITS)}, **{w: i + 10 for i, w in enumerate(_TEENS)},
+               **{w: (i + 2) * 10 for i, w in enumerate(_TENS)}}
+# Tens and teens always count as numbers ("fifty-eight", "sixteen"). A unit word counts only before a measure
+# ("eight percent", "nine students"), so ordinary prose such as "one worked example" is not flagged.
+_NUMBER_WORDS = re.compile(
+    r"\b(?:(?P<tens>" + "|".join(_TENS) + r")(?:[-\s](?P<unit>" + "|".join(_UNITS) + r"))?|(?P<teen>" + "|".join(_TEENS)
+    + r")|(?P<lone>" + "|".join(_UNITS) + r")(?=\s*(?:%|percent|per cent|points?|students?\b)))\b", re.I)
+
+
+def _word_numbers(text: str) -> list[tuple[str, int]]:
+    """Numbers written as words, e.g. [("fifty-eight", 58), ("nine students" -> ("nine", 9))]."""
+    out = []
+    for m in _NUMBER_WORDS.finditer(text):
+        words = [w.lower() for w in (m["tens"], m["unit"], m["teen"], m["lone"]) if w]
+        out.append((m.group(0), sum(_WORD_VALUE[w] for w in words)))
+    return out
+
+
 def check_numbers(text: str, facts: dict) -> list[str]:
-    """Return numbers in `text` that do not appear anywhere in `facts`."""
+    """Return numbers in `text` (as digits or as words) that do not appear anywhere in `facts`."""
     allowed = _numbers_in(facts)
     found = re.findall(r"\d+(?:\.\d+)?", text)
-    return sorted({n for n in found if not (n.isdigit() and int(n) in allowed)}, key=lambda x: float(x))
+    bad = {n for n in found if not (n.isdigit() and int(n) in allowed)}
+    bad |= {w for w, v in _word_numbers(text) if v not in allowed}
+    return sorted(bad, key=lambda x: (not x[0].isdigit(), float(x) if x[0].isdigit() else 0, x.lower()))

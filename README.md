@@ -7,6 +7,8 @@ Students get a personal progress summary and a ranked focus list. The main demo 
 (INF501-PPM *Business Transformation in Digital Age*, INF533-PPM *AI and Analytics Foundation*), plus a made-up course
 (DEMO-BA101). Every course runs on generated test data only. No real student records are included.
 
+**Live app:** https://course-insight-gamy2un5t6chajxrqwarc6.streamlit.app/ (test data only; it may take a minute to wake up).
+
 For the presentation: [demo script](docs/DEMO_SCRIPT.md) · [design note](docs/DESIGN_NOTE.md) · [screenshots](docs/screenshots/).
 
 ## Run it (about 5 minutes)
@@ -44,7 +46,7 @@ view and *How it works*, with no flags and no data or rule settings.
 **Guardrails built in**
 
 * The AI never sees raw records and never calculates. It receives computed, aggregated facts and only writes.
-* **Output check:** every number in an AI answer is matched against the facts. Any number not found is flagged on screen.
+* **Output check:** every number in an AI answer, written as digits or as words ("fifty-eight percent"), is matched against the facts. Any number not found is flagged on screen.
 * Support flags are suggestions for faculty review. Nothing is sent to students, and nothing touches grades.
 * Every AI feature falls back to rules if the AI is off or fails.
 * AI text is cached per set of facts, so changing rules or tags never leaves an old AI summary on screen.

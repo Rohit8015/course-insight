@@ -24,7 +24,7 @@ Faculty can add more from an outline. **All student data is generated test data.
 | Rule | How it is enforced |
 |---|---|
 | **1. The AI never calculates.** | All numbers come from plain rules in `analytics.py`. The model receives only aggregated facts (averages, counts, topic names), never raw rows. |
-| **2. Every AI number is checked.** | `check_numbers` compares every number in the AI text with the facts. A text with an unsupported number is flagged on screen, and the rule-based text is used instead, including in the PDF. |
+| **2. Every AI number is checked.** | `check_numbers` compares every number in the AI text with the facts, including numbers written as words (an early eval caught the model spelling numbers out). A text with an unsupported number is flagged on screen, and the rule-based text is used instead, including in the PDF. |
 | **3. Every AI feature has a rule-based fallback.** | Summaries, recap plans and tagging all have a rules version. The app runs fully with no API key and does not crash on API errors. |
 | **4. People decide.** | Flags are suggestions with a *Reviewed* box. Tags need faculty confirmation. Nothing is sent to students; nothing touches grades. |
 | **5. Explainable.** | Every flag lists its reasons. All thresholds live in one config file and are written out on the *How it works* page. |
@@ -47,7 +47,12 @@ other student names, no peer comparison when it is off, and a course reading nam
 | Run | Checks passed |
 |---|---|
 | Rule-based baseline, all courses | all |
-| Gemini 2.5 Flash, AIPCS (3 runs of 13 cases) | 39 of 39 |
+| Gemini 2.5 Flash, AIPCS (3 runs of 13 cases) | 38 of 39 (1 API error) |
+| Gemini 2.5 Flash, INF501 | 39 of 39 |
+| Gemini 2.5 Flash, INF533 | 39 of 39 (re-scored after fixing a checker false positive on "class notes") |
+
+Every successful output (116 of 116) had zero unsupported numbers. An earlier run found the model writing numbers
+as words; the check now reads those too, and the prompts ask for digits.
 
 Results are logged in `eval/results.csv`.
 

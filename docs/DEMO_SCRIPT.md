@@ -8,7 +8,7 @@ from them in the same order.
 
 ## Before you start (5 minutes before)
 
-1. Open the deployed app and wait for it to wake up (Streamlit Community Cloud sleeps after a few idle days; the first
+1. Open the deployed app (https://course-insight-gamy2un5t6chajxrqwarc6.streamlit.app/) and wait for it to wake up (Streamlit Community Cloud sleeps after a few idle days; the first
    load can take a minute).
 2. Check the sidebar says **AI on: Gemini · gemini-2.5-flash**. If it says *Rules only (no AI)*, the key is missing
    from the app's secrets. The demo still works; skip the "Write with AI" clicks and say the app falls back to rules.

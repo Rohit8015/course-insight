@@ -37,12 +37,15 @@ from llm import DEFAULT_MODELS, LLM, LLMError, key_from_env, local_secrets
 ROOT = Path(__file__).parent
 RESULTS = ROOT / "eval" / "results.csv"
 CHECKS = ["numbers_ok", "topic_named", "first_name", "no_comparison", "no_names", "reading_named"]
-COMPARISON = re.compile(r"\bclass average|\bthe class\b|\bclassmates?\b|\bpeers?\b|\bother students\b|\bcohort\b", re.I)
+# "the class notes / slides" points to course material; it is not a comparison with classmates.
+COMPARISON = re.compile(r"\bclass average|\bthe class\b(?!\s+(?:notes|slides|materials?|sessions?))|\bclassmates?\b"
+                        r"|\bpeers?\b|\bother students\b|\bcohort\b", re.I)
 
 
 def _topic_terms(course: Course, tid: str) -> list[str]:
     t = course.topic_by_id[tid]
-    return [t["name"], t["short"]]
+    head = re.split(r"[,(]| and ", t["name"])[0].strip()          # "Semantic search, vector ..." -> "Semantic search"
+    return list(dict.fromkeys([t["name"], t["short"], head]))
 
 
 def _demo_tags(course: Course) -> dict[str, str]:
@@ -105,7 +108,7 @@ def score(case: dict, text: str) -> dict:
     out["numbers_ok"] = not bad
     out["unsupported"] = " ".join(bad)
     if exp.get("topic"):
-        out["topic_named"] = any(t.lower() in low for t in exp["topic"])
+        out["topic_named"] = any(_norm(t) in _norm(text) for t in exp["topic"])
     if "first_name" in exp:
         out["first_name"] = exp["first_name"].lower() in low
     if exp.get("no_comparison"):
@@ -118,9 +121,15 @@ def score(case: dict, text: str) -> dict:
     return out
 
 
+def _norm(s: str) -> str:
+    """Lower case, British spelling: 'Organizational' and 'organisational' match."""
+    return re.sub(r"iz(e|ed|es|ing|ation)", r"is\1", s.lower())
+
+
 def _is_rate_limit(e: Exception) -> bool:
+    """Errors worth waiting out: rate limits (429) and a temporarily overloaded model (503)."""
     msg = str(e)
-    return "429" in msg or "RESOURCE_EXHAUSTED" in msg or "rate limit" in msg.lower() or "rate_limit" in msg
+    return any(s in msg for s in ("429", "RESOURCE_EXHAUSTED", "rate_limit", "503", "UNAVAILABLE", "overloaded"))         or "rate limit" in msg.lower()
 
 
 def _retry_delay(e: Exception, attempt: int) -> float:

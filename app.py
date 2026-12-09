@@ -821,6 +821,7 @@ def page_how():
 - **Recap plan**: a {sum(m for _, m in RECAP_BLOCKS)}-minute outline in fixed blocks ({", ".join(f"{p.split(':')[0].lower()} {m} min" for p, m in RECAP_BLOCKS)}), written from the topic, its key ideas and readings (from the course file) and class numbers only. The AI may add a worked example and a practice question, but no numbers that are not in the data.
 - **Course setup** (faculty only): add or edit a course, generate test data for it and check the analysis. Pre-read thresholds scale with the sessions taught. Courses added in the hosted app are lost on restart unless the course file is downloaded and added to `courses/`.
 - **Topic tags** confirmed in Topic mapping are saved to `data/tags/{C.code}.csv` and loaded at start.
+- **Output check**: every number in an AI text, written as digits or as words ("fifty-eight percent"), must appear in the facts the AI was given. If one does not, the text is flagged and the rule-based text is used.
 - **PDF summary**: the faculty dashboard downloads one A4 page with the key numbers, the summary shown on screen (an AI draft only if it passed the number check), topic mastery and the flagged students with reasons.
 - **Student view** shows only the student's own numbers. Class comparison is a toggle, off by default. The *Role* switch is a stub for the LMS login: the student role sees only the student view and this page, with no flags.
 """)

@@ -416,3 +416,26 @@ def test_one_quiz_course_shows_its_quiz():
     assert "Quiz 1" in [m.label for m in at.metric] and "Quiz 2" not in [m.label for m in at.metric]
     at = _app(course_code="INF533-PPM-022", page="Faculty dashboard")
     assert [m.label for m in at.metric][:3] == ["Quiz 1 average", "Weakest topic", "May need support"]
+
+
+def test_number_check_catches_numbers_in_words():
+    facts = {"avg": 58, "below": 15, "sessions": "Sessions 11–12"}
+    assert A.check_numbers("fifty-eight percent, fifteen students, Sessions eleven to twelve", facts) == []
+    assert A.check_numbers("sixty-one percent and eight percent", facts) == ["eight", "sixty-one"]
+    assert A.check_numbers("one worked example for Quiz One, often tenuous", facts) == []    # prose, not figures
+
+
+def test_eval_topic_check_and_overload_retry():
+    import config
+    import evaluate as E
+    terms = E._topic_terms(config.load_course("INF533-PPM-022"), "A7")
+    assert "Semantic search" in terms
+    case = {"kind": "faculty", "facts": {}, "expect": {"topic": ["Organisational adoption"]}}
+    assert E.score(case, "Organizational adoption is weakest.")["topic_named"]
+    assert E._is_rate_limit(Exception("503 UNAVAILABLE. The model is overloaded."))
+
+
+def test_comparison_check_ignores_class_notes():
+    import evaluate as E
+    assert not E.COMPARISON.search("Review the class notes from Sessions 6-7.")
+    assert E.COMPARISON.search("You are above the class average.") and E.COMPARISON.search("ahead of the class.")
