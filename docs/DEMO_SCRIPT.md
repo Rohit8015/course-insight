@@ -48,6 +48,8 @@ from them in the same order.
 - Click **Open profile** on Tara P., or pick Student view.
 - Personal numbers first: overall 44%, Quiz 1 47%, Quiz 2 33%. The note above them says this shows where to focus
   next, not how capable the student is ("one bad quiz shouldn't define a student", from our faculty interview).
+- **Where you lost marks**: open the list of quiz questions the student dropped marks on, with each one's topic.
+  > "A student we interviewed asked: *where were those two marks cut, and which questions were they on?*"
 - **Focus before the end-term**: topics under the 70% target, biggest gap first, each with the course readings.
 - Point to the **Compare with the class** toggle, which is **off by default**.
   > "Research (Rets et al., 2021) shows students dislike being ranked against peers, so comparison is opt-in."

@@ -13,7 +13,7 @@ topic. Students get a score but no guidance on what to study next.
 | For | What they get | Where AI helps |
 |---|---|---|
 | Faculty | Topic mastery, quiz trend, pre-read engagement, students who may need support (with reasons), a 10-minute recap plan for the weakest topic, a one-page PDF | Writes the class summary and the recap plan; answers questions about the class |
-| Students | Their own progress, and a ranked list of topics to focus on, with readings | Writes a short progress note |
+| Students | Their own progress, the quiz questions where they lost marks, and a ranked list of topics to focus on, with readings | Writes a short progress note |
 | Topic tagging | Every untagged quiz question gets a suggested topic | Suggests the topic; faculty confirm |
 
 The app runs on four courses: AIPCS itself, two SPJIMR course outlines (INF501, INF533) and one made-up course.

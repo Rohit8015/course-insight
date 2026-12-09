@@ -34,7 +34,7 @@ The app opens at http://localhost:8501. It works fully without an API key, using
 | View | What it shows | Where the AI comes in |
 |---|---|---|
 | Faculty dashboard | Quiz trend, topic mastery, topic results through the course (by quiz), pre-read engagement, students who may need support (with reasons), a heatmap of every student by topic, CSV export, one-page PDF summary | Writes the cohort summary; drafts a 10-minute recap plan for the weakest topic |
-| Student view | Personal metrics, your topics against a target, a ranked focus list with the course's readings. Class comparison is a toggle, off by default | Writes an encouraging progress note |
+| Student view | Personal metrics, your topics against a target, the quiz questions where you lost marks, a ranked focus list with the course's readings. Class comparison is a toggle, off by default | Writes an encouraging progress note |
 | Topic mapping | Quiz questions with no topic tag (4 in the sample). Confirmed tags are saved to `data/tags/<course>.csv` | Suggests a topic for each; faculty confirm, and topic mastery updates at once |
 | Ask about the class | Plain-language questions about the cohort | Answers only from the computed facts |
 | Course setup (faculty only) | Add or edit a course (topics, readings, quizzes, assessments), generate test data for it, import/export/delete course files | — |
@@ -48,6 +48,7 @@ view and *How it works*, with no flags and no data or rule settings.
 * The AI never sees raw records and never calculates. It receives computed, aggregated facts and only writes.
 * **Output check:** every number in an AI answer, written as digits or as words ("fifty-eight percent"), is matched against the facts. Any number not found is flagged on screen.
 * Support flags are suggestions for faculty review. Nothing is sent to students, and nothing touches grades.
+* **Where you lost marks:** the student view lists each quiz question where the student dropped marks, with its topic.
 * **Show the data:** every summary has a *Show the data behind this text* panel with the facts it was written from.
 * Pre-read opens are context, not evidence: they count as one warning sign and never flag a student on their own
   (the LMS cannot see downloads or shared notes).

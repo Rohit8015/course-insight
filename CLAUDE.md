@@ -27,7 +27,7 @@ real student or LMS records, and never commit real data.
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py                                     # http://localhost:8501
-python -m pytest -q                                      # 39 tests, all must pass
+python -m pytest -q                                      # 40 tests, all must pass
 python data_gen.py                                       # regenerate test data for every course (seeded, deterministic)
 python evaluate.py --provider None                       # AI eval harness (rules baseline); --provider Gemini --runs 5 with a key
 ```
@@ -55,7 +55,7 @@ LMS exports (5 CSVs) ───────────────────�
 | `config.py` (setup) | `check_course_dict`, `save_course`, `delete_course` (built-ins in `BUILT_IN` are protected), `course_to_dict`, `auto_demo` (demo spec from topics), `preread_rules(sessions)` (scales pre-read thresholds; `RULES` assume 14 sessions). |
 | `courses/<code>.yaml` | One course: topics (sessions, quiz, readings, keywords, key_ideas), assessments, `upcoming`, optional `rules:` overrides, `demo:` spec for test data. |
 | `data_gen.py` | Seeded generator for test data, driven by each course's `demo:` block (some questions deliberately untagged). `to_moodle()` writes the same data as Moodle downloads next to it. Regenerating the default course must reproduce `data/sample/` exactly. |
-| `analytics.py` | Pure functions, all course-aware (`compute(..., course=)` stores it on `Result.course`): `load_folder`, `validate`, `validation_report`, `load_tags`/`save_tags`, `apply_tags`, `compute -> Result` (incl. `topic_trend`, `classwork_avg`), `focus_list`, `cohort_facts`, `student_facts(compare=)`, `recap_facts`, rule-based summaries and `recap_rule`, `check_numbers`. No Streamlit imports. |
+| `analytics.py` | Pure functions, all course-aware (`compute(..., course=)` stores it on `Result.course`): `load_folder`, `validate`, `validation_report`, `load_tags`/`save_tags`, `apply_tags`, `compute -> Result` (incl. `topic_trend`, `classwork_avg`, `responses`), `lost_marks` (a student's questions below full marks), `focus_list`, `cohort_facts`, `student_facts(compare=)`, `recap_facts`, rule-based summaries and `recap_rule`, `check_numbers`. No Streamlit imports. |
 | `moodle.py` | Moodle adapter: quiz Grades reports + gradebook export (+ activity_log.csv, optional question bank) -> five-file data. Files recognised by columns (`kind_of`). Pure. |
 | `evaluate.py` | Eval harness: `build_cases`, `score`, `run` (paced, retries on rate limits), `summarise`; appends to `eval/results.csv`. |
 | `report.py` | `faculty_pdf(res, summary_text, source, is_test) -> bytes`: one A4 page (fpdf2, Latin-1 core fonts via `clean`). |

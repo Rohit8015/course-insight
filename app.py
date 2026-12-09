@@ -650,6 +650,17 @@ def page_student():
             st.caption(f"Your score by topic. Red bars are on your focus list; the dotted line is the {rules['target']}% target.")
             st.plotly_chart(topic_bars(mine, highlight=[f["topic_id"] for f in focus],
                                        vline=(rules["target"], f"Target {rules['target']}%")), width="stretch")
+        lost = A.lost_marks(res, sid)
+        st.subheader("Where you lost marks")
+        if lost.empty:
+            st.caption("You got full marks on every quiz question so far.")
+        else:
+            st.caption(f"{len(lost)} quiz questions where you did not get full marks, with the topic each one tests. "
+                       "From your own answers only.")
+            with st.expander("Show the questions"):
+                st.dataframe(lost, hide_index=True, width="stretch",
+                             column_config={"Quiz": st.column_config.TextColumn(width="small"),
+                                            "Marks": st.column_config.TextColumn(width="small")})
     with right:
         st.subheader(f"Focus before the {C.final_assessment}")
         st.caption(f"Topics under the {rules['target']}% target, biggest gap first. "
@@ -837,6 +848,7 @@ def page_how():
 - **Show the data**: every text, rule-based or AI, has a *Show the data behind this text* panel listing the facts it was written from.
 - **Output check**: every number in an AI text, written as digits or as words ("fifty-eight percent"), must appear in the facts the AI was given. If one does not, the text is flagged and the rule-based text is used.
 - **PDF summary**: the faculty dashboard downloads one A4 page with the key numbers, the summary shown on screen (an AI draft only if it passed the number check), topic mastery and the flagged students with reasons.
+- **Where you lost marks** (student view): every quiz question where the student did not get full marks, with its topic. From the student's own answers only.
 - **Student view** shows only the student's own numbers. Class comparison is a toggle, off by default. The *Role* switch is a stub for the LMS login: the student role sees only the student view and this page, with no flags.
 """)
     st.subheader("Data the tool expects")

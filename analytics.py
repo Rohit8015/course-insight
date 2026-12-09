@@ -165,6 +165,7 @@ class Result:
     classwork_avg: dict[str, int] = field(default_factory=dict)
     flagged: pd.DataFrame = field(default=None)
     course: Course = field(default=None)
+    responses: pd.DataFrame = field(default=None)     # quiz answers with assessment, topic, max marks, question text
 
 
 def compute(data: dict[str, pd.DataFrame], tags: dict[str, str] | None = None, rules: dict | None = None,
@@ -269,7 +270,28 @@ def compute(data: dict[str, pd.DataFrame], tags: dict[str, str] | None = None, r
                  preread_rate=rate, quiz_avg=quiz_avg, untagged=untagged, overall_avg=int(round(st["overall"].mean())),
                  topic_trend=topic_trend, classwork_avg=classwork_avg, course=C)
     res.flagged = st[st["flag"]].sort_values("overall")
+    res.responses = resp.merge(q[["question_id", "question_text"]], on="question_id", how="left")
     return res
+
+
+def lost_marks(res: Result, sid: str) -> pd.DataFrame:
+    """Questions where a student lost marks, by quiz, with the question's topic (blank if untagged).
+
+    A student asked: "where were those two marks cut, and which questions were they on?" This answers it from the
+    student's own answers only; no AI and no comparison with the class.
+    """
+    cols = ["Quiz", "Marks", "Topic", "Question"]
+    r = res.responses
+    if r is None or r.empty:
+        return pd.DataFrame(columns=cols)
+    r = r[(r["student_id"] == sid) & (r["marks"] < r["max_marks"])].sort_values(["assessment", "question_id"])
+    topic = {t["id"]: t["short"] for t in res.course.topics} if res.course else {}
+    return pd.DataFrame({
+        "Quiz": r["assessment"].values,
+        "Marks": [f"{m:g} of {x:g}" for m, x in zip(r["marks"], r["max_marks"])],
+        "Topic": [topic.get(t, "Not tagged yet") for t in r["topic_id"]],
+        "Question": r["question_text"].values,
+    }, columns=cols)
 
 
 def quiz_topic_ids(res: Result) -> list[str]:

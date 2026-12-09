@@ -474,3 +474,22 @@ def test_app_shows_data_behind_text_and_gentle_framing():
     assert any(e.label == "Show the data behind this text" for e in at.expander)
     at = _app(page="Student view")
     assert any("not how capable you are" in i.value for i in at.info)
+
+
+def test_lost_marks_lists_own_questions_only():
+    # Student interview: "where were those two marks cut, and which questions were they on?"
+    import config
+    c = config.load_course()
+    r = A.compute(DATA, course=c)
+    sid = r.flagged["student_id"].iloc[0]
+    t = A.lost_marks(r, sid)
+    assert list(t.columns) == ["Quiz", "Marks", "Topic", "Question"] and len(t) > 0
+    mine = DATA["quiz_responses"]
+    q = DATA["questions"].set_index("question_text")
+    for _, row in t.iterrows():
+        got, out_of = (float(x) for x in row["Marks"].split(" of "))
+        assert got < out_of
+        qid = q.loc[row["Question"], "question_id"]
+        assert ((mine["student_id"] == sid) & (mine["question_id"] == qid)).sum() == 1
+    at = _app(page="Student view")
+    assert any(s.value == "Where you lost marks" for s in at.subheader)
