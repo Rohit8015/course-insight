@@ -1,0 +1,22 @@
+question_id,assessment,question_text,topic_id,max_marks
+Q1-01,Quiz 1,What separates a rule-based system from a generative AI system?,A1,1
+Q1-02,Quiz 1,How would you tell a live AI capability from vendor marketing hype?,A1,1
+Q1-03,Quiz 1,When is changing the workflow worth more than a better model?,A1,1
+Q1-04,Quiz 1,Name the dimensions you would use to diagnose a client's data posture.,A2,1
+Q1-05,Quiz 1,Why do most AI projects fail before modelling starts?,A2,1
+Q1-06,Quiz 1,"Which data quality problem would you fix first for a churn model, and why?",A2,1
+Q1-07,Quiz 1,Explain precision and recall to a head of credit risk in business terms.,A3,1
+Q1-08,Quiz 1,When is a false negative more costly than a false positive?,,1
+Q1-09,Quiz 1,How would you set the decision threshold for a fraud model?,A3,1
+Q1-10,Quiz 1,What does a silhouette score tell a marketing manager about segments?,A4,1
+Q1-11,Quiz 1,How can association rules guide a retailer's cross-sell?,A4,1
+Q1-12,Quiz 1,How do you tell an actionable pattern from data noise?,A4,1
+Q1-13,Quiz 1,"When is classical sentiment analysis enough, and when is an LLM worth the cost?",A5,1
+Q1-14,Quiz 1,What can topic modelling reveal in customer reviews?,A5,1
+Q1-15,Quiz 1,Name one risk of relying on sentiment scores alone.,A5,1
+Q1-16,Quiz 1,Who is liable when an AI hiring tool is biased against a group?,A6,1
+Q1-17,Quiz 1,Name two ways to test a model for algorithmic bias.,,1
+Q1-18,Quiz 1,What should a responsible AI policy for a consulting client cover?,A6,1
+Q1-19,Quiz 1,How does semantic search differ from keyword search?,A7,1
+Q1-20,Quiz 1,Explain retrieval-augmented generation to a client's CIO.,A7,1
+Q1-21,Quiz 1,"What does a vector database store, and why?",A7,1

@@ -3,8 +3,9 @@
 A working prototype for Group B7's consulting project (AI-Powered Consulting & Problem Solving, PGPM Batch 22, SPJIMR).
 It adds an AI insight layer on top of LMS exports. Faculty get topic-level views and explainable support flags.
 Students get a personal progress summary and a ranked focus list. The main demo course is AIPCS itself, run on
-**generated test data for 60 made-up students**; a second made-up course (DEMO-BA101, 40 students) shows multi-course
-support. No real student records are included.
+**generated test data for 60 made-up students**. Two more SPJIMR courses are set up from their outlines
+(INF501-PPM *Business Transformation in Digital Age*, INF533-PPM *AI and Analytics Foundation*), plus a made-up course
+(DEMO-BA101). Every course runs on generated test data only. No real student records are included.
 
 ## Run it (about 5 minutes)
 
@@ -32,6 +33,7 @@ The app opens at http://localhost:8501. It works fully without an API key, using
 | Student view | Personal metrics, your topics against a target, a ranked focus list with the course's readings. Class comparison is a toggle, off by default | Writes an encouraging progress note |
 | Topic mapping | Quiz questions with no topic tag (4 in the sample). Confirmed tags are saved to `data/tags/<course>.csv` | Suggests a topic for each; faculty confirm, and topic mastery updates at once |
 | Ask about the class | Plain-language questions about the cohort | Answers only from the computed facts |
+| Course setup (faculty only) | Add or edit a course (topics, readings, quizzes, assessments), generate test data for it, import/export/delete course files | — |
 | How it works | Rules, data format, Moodle import, AI evaluation results, data protection | — |
 
 A **Course** selector at the top of the sidebar switches between courses. A **Role** switch (a stub for the LMS login) shows the app as a student sees it: only the student
@@ -92,7 +94,15 @@ tick *Use the sample Moodle-format test files* (`data/sample_moodle/`).
 Each course is one YAML file in `courses/` (see `courses/INF557-PPM-022.yaml` for the annotated format): name and
 programme, topics with sessions, quiz, readings, tagging keywords and key ideas, the assessment plan, optional rule
 overrides, and a `demo` block for generated test data. Drop in a new file and it appears in the course selector.
-`python data_gen.py` writes test data for every course that has a `demo` block. Shared rules and the recap time blocks
+`python data_gen.py` writes test data for every course that has a `demo` block. `final_assessment` names the last
+graded component (default "end-term"; INF533 uses "final project and viva"). Topics with no listed readings point
+students and recap plans to the class notes from those sessions.
+
+Faculty can also do this in the app: **Course setup** has a form for the course details, a topic table and an
+assessment table, and a *Generate test data* option so the analysis can be checked at once. Pre-read thresholds scale
+with the number of sessions taught. Courses can be downloaded or uploaded as YAML and deleted (built-in courses
+cannot). On Streamlit Community Cloud the file system resets on restart, so download the YAML and commit it to
+`courses/` to keep a course. Students can switch courses but cannot create or edit them. Shared rules and the recap time blocks
 stay in `config.py`.
 
 ## Project layout
@@ -110,7 +120,7 @@ report.py           One-page faculty summary as PDF (fpdf2)
 data_gen.py         Generates test data and its Moodle-format copy for each course (python data_gen.py)
 data/sample/        Sample CSVs (test data)
 data/sample_moodle/ The same test data shaped like Moodle downloads
-data/DEMO-BA101/    Test data for the second demo course (sample/ and sample_moodle/)
+data/<code>/        Test data for the other courses (sample/ and sample_moodle/)
 data/tags/          Topic tags confirmed in Topic mapping, one CSV per course (created on first save)
 tests/              python -m pytest -q
 ```

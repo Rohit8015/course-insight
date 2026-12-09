@@ -27,7 +27,8 @@ RECAP_SYSTEM = ("You help a business-school instructor plan a short recap of a t
                 "Write a numbered Markdown list with exactly one item per entry in `blocks`, in order, each starting with "
                 "the block's `part` in bold and its minutes, e.g. '**Hook: show where the class stands** (2 min).' Use the "
                 "minutes given; do not change them or add blocks. Under 200 words. Use the class numbers in the hook and "
-                "name the readings by title in the last block. No student names.")
+                "name the readings by title in the last block (if the readings list is empty, point to the class notes "
+                "and slides from those sessions instead). No student names.")
 
 MAPPING_SYSTEM = ("You tag quiz questions to the topics of a business-school course. Pick exactly one topic id "
                   "per question from the list. Be honest about confidence.")

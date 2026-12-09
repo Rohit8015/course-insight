@@ -290,3 +290,105 @@ def test_eval_waits_and_retries_on_rate_limit():
 def test_app_demo_course():
     for page in ["Faculty dashboard", "Student view", "Topic mapping", "How it works"]:
         _app(course_code="DEMO-BA101", page=page)
+
+
+# ---------- Course setup and the SPJIMR course outlines ----------
+
+def test_every_course_analysis_is_number_checked():
+    import config
+    import evaluate as E
+    for code in config.list_courses():
+        c = config.load_course(code)
+        r = A.compute(A.load_folder(c.sample_dir), course=c)
+        assert r.class_avg and len(r.flagged) < len(r.students) / 2, code
+        assert A.check_numbers(A.faculty_summary_rule(r), A.cohort_facts(r)) == [], code
+        for sid in r.students["student_id"].head(5):
+            text = A.student_summary_rule(r, sid)
+            assert A.check_numbers(text, A.student_facts(r, sid)) == [], code
+            assert c.final_assessment in text or "at or above the target" in text, code
+        assert E.run(E.build_cases(course=c))["passed"].all(), code
+
+
+def test_final_assessment_named_per_course():
+    import config
+    c = config.load_course("INF533-PPM-022")
+    r = A.compute(A.load_folder(c.sample_dir), course=c)
+    sid = A.focus_list(r, r.students["student_id"].iloc[0]) and r.students["student_id"].iloc[0]
+    assert "final project and viva carries" in A.student_summary_rule(r, sid)
+    assert A.student_facts(r, sid)["final_assessment"] == "final project and viva"
+    assert config.load_course().final_assessment == "end-term"
+
+
+def test_course_setup_save_generate_delete(tmp_path, monkeypatch):
+    import config
+    import data_gen
+    monkeypatch.setattr(config, "COURSES_DIR", tmp_path / "courses")
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    config.load_course.cache_clear()
+    try:
+        topics = [{"id": "P1", "short": "Value", "name": "Value pricing", "sessions": "Sessions 1–2", "quiz": "Quiz 1",
+                   "key_ideas": ["willingness to pay"], "readings": [{"title": "Notes"}]},
+                  {"id": "P2", "short": "Bundles", "name": "Bundling", "sessions": "Sessions 3–4", "quiz": "Quiz 2", "readings": []},
+                  {"id": "P3", "short": "Next", "name": "AI pricing", "sessions": "Sessions 5–6", "quiz": None, "pending": True,
+                   "readings": []}]
+        raw = {"code": "PR-101", "name": "Pricing", "sessions_done": 4, "topics": topics,
+               "rules": config.preread_rules(4), "demo": config.auto_demo(topics, students=20, teams=4)}
+        assert config.check_course_dict(raw) == []
+        c = config.save_course(raw)
+        assert config.list_courses() == ["PR-101"] and c.rules["preread_very_low"] == 2
+        with pytest.raises(config.CourseError):
+            config.save_course(raw)                                         # no silent overwrite
+        data_gen.generate(course=c)
+        r = A.compute(A.load_folder(c.sample_dir), course=c)
+        assert set(r.class_avg) == {"P1", "P2"} and len(r.students) == 20 and len(r.untagged) == 2
+        assert config.course_to_dict(c)["demo"] == raw["demo"]              # round trip
+        config.delete_course("PR-101")
+        assert config.list_courses() == []
+        with pytest.raises(config.CourseError):
+            config.delete_course(config.DEFAULT_COURSE)
+    finally:
+        config.load_course.cache_clear()
+
+
+def test_course_checks_catch_mistakes():
+    import config
+    bad = {"code": "a b", "name": "", "sessions_done": 0,
+           "topics": [{"id": "T1", "short": "x", "name": "y", "sessions": "S1", "quiz": "Midterm"},
+                      {"id": "T1", "short": "", "name": "z", "sessions": "S2"}]}
+    errs = " ".join(config.check_course_dict(bad))
+    for part in ("Course code", "Course name", "Sessions so far", "unique: T1", "'short' is required", "end with a number"):
+        assert part in errs, part
+    assert config.preread_rules(14) == {k: config.RULES[k] for k in ("preread_low", "preread_very_low", "preread_good")}
+
+
+def test_app_course_setup_page():
+    at = _app(page="Course setup")
+    assert [t.label for t in at.tabs] == ["Add or edit a course", "Import, export or delete"]
+    tis = {t.label: t for t in at.text_input}
+    tis["Course code"].set_value("ZZ-NOPE")
+    tis["Course name"].set_value("Should not save")
+    next(b for b in at.button if b.label == "Save course").click()
+    at.run()
+    assert at.error and "was not saved" in at.error[0].value                # starter rows have no topic names
+    assert not (ROOT / "courses" / "ZZ-NOPE.yaml").exists()
+    at = _app(role="Student", page="Course setup")
+    assert at.session_state["page"] == "Student view"                      # students cannot open Course setup
+
+
+def test_app_new_outline_courses():
+    for code in ["INF501-PPM-022", "INF533-PPM-022"]:
+        for page in ["Faculty dashboard", "Student view"]:
+            _app(course_code=code, page=page)
+
+
+def test_recap_without_readings_points_to_class_notes():
+    import config
+    import evaluate as E
+    c = config.load_course("INF533-PPM-022")
+    r = A.compute(A.load_folder(c.sample_dir), course=c)
+    facts = A.recap_facts(r, "A3")
+    text = A.recap_rule(facts)
+    assert facts["readings"] == [] and "class notes and slides from Session 5" in text
+    assert A.check_numbers(text, facts) == []
+    case = {"kind": "recap", "facts": facts, "expect": {"topic": ["prediction"], "readings": []}}
+    assert E.score(case, text).get("reading_named") is None

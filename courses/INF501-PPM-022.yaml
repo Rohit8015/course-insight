@@ -1,0 +1,185 @@
+# Business Transformation in Digital Age (PGPM Batch 22). Topics, sessions, quizzes, readings and weights
+# follow the course outline. Students and scores are generated test data (made-up students, no real records).
+# Format: see the notes at the top of INF557-PPM-022.yaml.
+
+code: INF501-PPM-022
+name: Business Transformation in Digital Age
+programme: PGPM Batch 22
+as_of: after Session 20 of 27
+sessions_done: 20
+sample_dir: data/INF501-PPM-022/sample
+upcoming: "Sessions 21–22 (digital twins, IoT and BFSI platforms), Sessions 23–24 (digital health and media), capstone presentations in Sessions 25–27, end-term worth 30%"
+final_assessment: end-term
+
+# 20 sessions so far: pre-read thresholds scaled from the 14-session defaults.
+# Ten class-work items (not seven), so a warning starts at 3 late submissions.
+rules:
+  late_warn: 3
+  preread_low: 11
+  preread_very_low: 9
+  preread_good: 16
+
+topics:
+  - id: D1
+    short: VRIO
+    name: Information, competitive strategy and VRIO
+    sessions: Sessions 1–2
+    quiz: Quiz 1
+    readings:
+      - {title: "Collis and Montgomery, Competing on Resources"}
+      - {title: "Barney (1991), Firm resources and sustained competitive advantage", url: "https://doi.org/10.1177/014920639101700108"}
+      - {title: "Hagiu and Wright (2020), When data creates competitive advantage (HBR)"}
+    keywords: [vrio, resource, competitive advantage, five forces, information lens, knowledge]
+    key_ideas: [information as a source of competitive advantage, the VRIO test, Porter's Five Forces through an information lens, when data creates lasting advantage]
+  - id: D2
+    short: Value chain
+    name: Value chain and transformation priorities
+    sessions: Sessions 3–4
+    quiz: Quiz 1
+    readings:
+      - {title: "Case: Digital Transformation at GE, What Went Wrong"}
+      - {title: "Govindarajan and Venkatraman (2022), The next great digital advantage (HBR)"}
+      - {title: "Iansiti and Lakhani, Competing in the age of AI"}
+    keywords: [value chain, prioriti, transformation, ge, activities]
+    key_ideas: [Porter's value chain and information flows, prioritising transformation projects with VRIO, why large transformations fail]
+  - id: D3
+    short: Info economics
+    name: Information economics, versioning and lock-in
+    sessions: Sessions 5–6
+    quiz: Quiz 1
+    readings:
+      - {title: "Mini case and pre-read (on Wisenet)"}
+    keywords: [marginal cost, versioning, bundling, lock-in, switching cost, information good]
+    key_ideas: [zero marginal cost of information goods, versioning and bundling, switching costs and lock-in]
+  - id: D4
+    short: Platforms
+    name: Platform business models
+    sessions: Sessions 7–8
+    quiz: Quiz 1
+    readings:
+      - {title: "Mini case and pre-read (on Wisenet)"}
+    keywords: [platform, two-sided, network effect, envelopment, governance, chicken-and-egg]
+    key_ideas: [two-sided platforms and network effects, launching a platform, platform governance and envelopment]
+  - id: D5
+    short: AI economy
+    name: AI capabilities and the algorithmic economy
+    sessions: Sessions 9–10
+    quiz: Quiz 1
+    readings:
+      - {title: "Mini case and pre-read (on Wisenet)"}
+    keywords: [algorithm, prediction, responsible ai, ai strategy, model]
+    key_ideas: [what AI predicts well, the algorithmic economy, responsible AI and AI strategy for managers]
+  - id: D6
+    short: Emerging tech
+    name: Voice, biometrics, AR/VR, digital money and technology evaluation
+    sessions: Sessions 11–12
+    quiz: Quiz 1
+    readings:
+      - {title: "Mini case and pre-read (on Wisenet)"}
+    keywords: [biometric, voice, ar/vr, augmented, cbdc, digital money, evaluat]
+    key_ideas: [voice, biometrics and AR/VR in business, digital money and CBDC, evaluating an emerging technology]
+  - id: D7
+    short: TAM/UTAUT
+    name: Technology acceptance (TAM and UTAUT)
+    sessions: Sessions 13–14
+    quiz: Quiz 2
+    readings:
+      - {title: "Davis (1989), Perceived usefulness, perceived ease of use, and user acceptance of IT", url: "https://doi.org/10.2307/249008"}
+      - {title: "Venkatesh et al. (2003), User acceptance of information technology: toward a unified view", url: "https://doi.org/10.2307/30036540"}
+      - {title: "HBR (2017), Why employees resist new technology (and how to fix it)"}
+    keywords: [tam, utaut, usefulness, ease of use, acceptance, resist]
+    key_ideas: [perceived usefulness and ease of use, the UTAUT constructs, interventions that raise acceptance]
+  - id: D8
+    short: TOE/Institutions
+    name: Organisational adoption (TOE and institutional theory)
+    sessions: Sessions 15–16
+    quiz: Quiz 2
+    readings:
+      - {title: "Tornatzky and Fleischer (1990), The Processes of Technological Innovation, chapter 3"}
+      - {title: "DiMaggio and Powell (1983), The iron cage revisited", url: "https://doi.org/10.2307/2095101"}
+    keywords: [toe, technology-organization-environment, institutional, coercive, mimetic, normative, isomorphism]
+    key_ideas: [the technology-organisation-environment framework, coercive, mimetic and normative pressures, why firms in an industry adopt alike]
+  - id: D9
+    short: Affordances
+    name: Affordance theory for digital technology
+    sessions: Sessions 17–18
+    quiz: Quiz 2
+    readings:
+      - {title: "Gibson (1979), The theory of affordances"}
+      - {title: "Treem and Leonardi (2012), Social media use in organizations: affordances of visibility, editability, persistence and association"}
+    keywords: [affordance, visibility, editability, persistence, association]
+    key_ideas: [what an affordance is, evaluating technology by its affordances, why the same tool is used differently]
+  - id: D10
+    short: Retail
+    name: Omnichannel retail and social commerce
+    sessions: Sessions 19–20
+    quiz:
+    readings:
+      - {title: "Case: Social Commerce, How Pinduoduo and Instagram challenge Alibaba and Amazon"}
+      - {title: "Case: The Home Depot, a digital transformation for customer experience"}
+    keywords: [omnichannel, retail, social commerce, personali, retail media]
+    key_ideas: [omnichannel journeys and personalisation, social commerce, retail media networks]
+  - id: D11
+    short: Manufacturing & BFSI
+    name: Digital twins, IoT, smart manufacturing and BFSI platforms
+    sessions: Sessions 21–22
+    quiz:
+    pending: true
+    readings:
+      - {title: "Case: Dow Chemical, big data in manufacturing"}
+      - {title: "Case: To catch a thief, explainable AI in insurance fraud detection"}
+    keywords: [digital twin, iot, manufacturing, bfsi, api banking, india stack]
+    key_ideas: [digital twins and IoT, smart manufacturing, API banking and India Stack]
+  - id: D12
+    short: Health & media
+    name: Digital health and digital media
+    sessions: Sessions 23–24
+    quiz:
+    pending: true
+    readings:
+      - {title: "Case: Apollo Hospitals, the journey of digital transformation"}
+      - {title: "Case: Netflix beyond streaming"}
+    keywords: [health, telemedicine, ehr, diagnostic, streaming, media, attention]
+    key_ideas: [telemedicine, records and AI diagnostics, streaming, algorithms and attention]
+
+assessments:
+  - {component: Class work, when: Announced Session 5, end of course, weight: 20, status: Ongoing}
+  - {component: Quiz 1, when: After Session 12, weight: 15, status: Done}
+  - {component: Quiz 2, when: After Session 18, weight: 15, status: Done}
+  - {component: Group assignment, when: Announced Session 5, weight: 20, status: Ongoing}
+  - {component: End term, when: End-term week, weight: 30, status: Upcoming}
+
+demo:
+  seed: 501
+  students: 60
+  teams: 12
+  untagged: [Q1-05, Q2-04]
+  difficulty: {D1: 0.50, D2: 0.30, D3: -0.20, D4: 0.40, D5: 0.20, D6: 0.00, D7: 0.45, D8: -0.30, D9: -0.10, D10: 0.35}
+  questions:
+    - [Quiz 1, D1, "Using VRIO, when does a firm's customer data become a source of sustained advantage?"]
+    - [Quiz 1, D1, "How does better information change the bargaining power of buyers in Porter's Five Forces?"]
+    - [Quiz 1, D1, "Why was knowledge management a strategic resource for McKinsey?"]
+    - [Quiz 1, D2, "Which activities in a retailer's value chain change most when information becomes real-time?"]
+    - [Quiz 1, D2, "How would you use VRIO to prioritise three digital transformation projects?"]
+    - [Quiz 1, D2, "What went wrong in GE's digital transformation, seen through the value chain?"]
+    - [Quiz 1, D3, "Why do information goods have near-zero marginal cost, and what does that do to pricing?"]
+    - [Quiz 1, D3, "Give an example of versioning a digital product for two customer segments."]
+    - [Quiz 1, D3, "How do switching costs create lock-in for a software vendor?"]
+    - [Quiz 1, D4, "What makes a two-sided platform different from a pipeline business?"]
+    - [Quiz 1, D4, "How would you solve the chicken-and-egg problem when launching a platform?"]
+    - [Quiz 1, D4, "What is platform envelopment, and how can an incumbent defend against it?"]
+    - [Quiz 1, D5, "Which business tasks are well suited to prediction by AI, and which are not?"]
+    - [Quiz 1, D5, "What should a manager's responsible AI checklist include before a model goes live?"]
+    - [Quiz 1, D5, "How does the algorithmic economy change the cost of a decision?"]
+    - [Quiz 1, D6, "When would a bank choose biometrics over passwords, and what are the risks?"]
+    - [Quiz 1, D6, "How could a central bank digital currency change payments for retailers?"]
+    - [Quiz 1, D6, "Which criteria would you use to evaluate an AR/VR technology for a retail client?"]
+    - [Quiz 2, D7, "In TAM, how do perceived usefulness and ease of use drive adoption?"]
+    - [Quiz 2, D7, "Which UTAUT construct best explains why sales staff resist a new CRM?"]
+    - [Quiz 2, D7, "Design one intervention that raises perceived ease of use for a new tool."]
+    - [Quiz 2, D8, "Use the TOE framework to explain why a small firm delays adopting e-invoicing."]
+    - [Quiz 2, D8, "Give one example each of coercive, mimetic and normative pressure to adopt a technology."]
+    - [Quiz 2, D8, "Why do firms in the same industry end up adopting similar technologies?"]
+    - [Quiz 2, D9, "What is a technology affordance? Give an example from social media at work."]
+    - [Quiz 2, D9, "How would you evaluate a collaboration tool by its affordances rather than its features?"]
+    - [Quiz 2, D9, "Why can the same technology be used differently in two organisations?"]

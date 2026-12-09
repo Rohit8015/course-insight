@@ -1,0 +1,28 @@
+question_id,assessment,question_text,topic_id,max_marks
+Q1-01,Quiz 1,"Using VRIO, when does a firm's customer data become a source of sustained advantage?",D1,1
+Q1-02,Quiz 1,How does better information change the bargaining power of buyers in Porter's Five Forces?,D1,1
+Q1-03,Quiz 1,Why was knowledge management a strategic resource for McKinsey?,D1,1
+Q1-04,Quiz 1,Which activities in a retailer's value chain change most when information becomes real-time?,D2,1
+Q1-05,Quiz 1,How would you use VRIO to prioritise three digital transformation projects?,,1
+Q1-06,Quiz 1,"What went wrong in GE's digital transformation, seen through the value chain?",D2,1
+Q1-07,Quiz 1,"Why do information goods have near-zero marginal cost, and what does that do to pricing?",D3,1
+Q1-08,Quiz 1,Give an example of versioning a digital product for two customer segments.,D3,1
+Q1-09,Quiz 1,How do switching costs create lock-in for a software vendor?,D3,1
+Q1-10,Quiz 1,What makes a two-sided platform different from a pipeline business?,D4,1
+Q1-11,Quiz 1,How would you solve the chicken-and-egg problem when launching a platform?,D4,1
+Q1-12,Quiz 1,"What is platform envelopment, and how can an incumbent defend against it?",D4,1
+Q1-13,Quiz 1,"Which business tasks are well suited to prediction by AI, and which are not?",D5,1
+Q1-14,Quiz 1,What should a manager's responsible AI checklist include before a model goes live?,D5,1
+Q1-15,Quiz 1,How does the algorithmic economy change the cost of a decision?,D5,1
+Q1-16,Quiz 1,"When would a bank choose biometrics over passwords, and what are the risks?",D6,1
+Q1-17,Quiz 1,How could a central bank digital currency change payments for retailers?,D6,1
+Q1-18,Quiz 1,Which criteria would you use to evaluate an AR/VR technology for a retail client?,D6,1
+Q2-01,Quiz 2,"In TAM, how do perceived usefulness and ease of use drive adoption?",D7,1
+Q2-02,Quiz 2,Which UTAUT construct best explains why sales staff resist a new CRM?,D7,1
+Q2-03,Quiz 2,Design one intervention that raises perceived ease of use for a new tool.,D7,1
+Q2-04,Quiz 2,Use the TOE framework to explain why a small firm delays adopting e-invoicing.,,1
+Q2-05,Quiz 2,"Give one example each of coercive, mimetic and normative pressure to adopt a technology.",D8,1
+Q2-06,Quiz 2,Why do firms in the same industry end up adopting similar technologies?,D8,1
+Q2-07,Quiz 2,What is a technology affordance? Give an example from social media at work.,D9,1
+Q2-08,Quiz 2,How would you evaluate a collaboration tool by its affordances rather than its features?,D9,1
+Q2-09,Quiz 2,Why can the same technology be used differently in two organisations?,D9,1

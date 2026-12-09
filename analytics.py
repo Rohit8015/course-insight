@@ -335,7 +335,8 @@ def student_facts(res: Result, sid: str, compare: bool = False, rules: dict | No
         "focus_list": [{"topic": T[f["topic_id"]]["name"], "sessions": T[f["topic_id"]]["sessions"],
                         "you_pct": f["you"], "readings": [r[0] for r in T[f["topic_id"]]["readings"]]}
                        for f in focus_list(res, sid, rules=rules)],
-        "next_sessions": C.next_sessions, "end_term_weight_pct": C.rules["end_term_weight"],
+        "next_sessions": C.next_sessions, "final_assessment": C.final_assessment,
+        "final_assessment_weight_pct": C.rules["end_term_weight"],
     }
     if compare:
         facts["class_overall_pct"] = res.overall_avg
@@ -381,7 +382,7 @@ def faculty_summary_rule(res: Result) -> str:
     pr = res.preread_rate
     if pr:
         text += (f"Pre-read opens went from {pr[0]}% before Session 1 to {pr[-1]}% before Session {len(pr)}, so a short "
-                 f"recap of {t1['short'].lower()} before the end-term may help.")
+                 f"recap of {t1['short'].lower()} before the {res.course.final_assessment} may help.")
     if len(res.untagged):
         text += f" {len(res.untagged)} quiz questions have no topic tag yet and are left out of topic mastery."
     return text
@@ -401,8 +402,8 @@ def student_summary_rule(res: Result, sid: str, compare: bool = False, rules: di
     f = focus_list(res, sid, rules=rules)
     if f:
         t = T[f[0]["topic_id"]]
-        text += (f"Your biggest opportunity is {t['name']} ({t['sessions']}) at {f[0]['you']}%, so start there: the end-term "
-                 f"carries {C.rules['end_term_weight']}% of the grade and covers every topic. ")
+        text += (f"Your biggest opportunity is {t['name']} ({t['sessions']}) at {f[0]['you']}%, so start there: the "
+                 f"{C.final_assessment} carries {C.rules['end_term_weight']}% of the grade and covers every topic. ")
     else:
         text += "You are at or above the target in every topic assessed so far, so use revision to stretch your strongest areas. "
     nxt = C.next_topic["sessions"] if C.next_topic else "the coming sessions"
@@ -430,7 +431,8 @@ def recap_rule(facts: dict) -> str:
                 f"Pairs apply {ideas[-1]} to one short class-work style task, then compare with the next pair.")
     lines = [f"**{facts['total_minutes']}-minute recap: {facts['topic']}** ({facts['sessions']})", ""]
     body = [hook + " Ask the room where the reasoning usually breaks.", teach, practice,
-            "Point to the readings: " + "; ".join(f"*{r}*" for r in facts["readings"]) + "."]
+            ("Point to the readings: " + "; ".join(f"*{r}*" for r in facts["readings"]) + "."
+             if facts["readings"] else f"Point to the class notes and slides from {facts['sessions']}.")]
     for i, (part, text) in enumerate(zip(parts, body), 1):
         lines.append(f"{i}. **{part}** ({mins[part]} min). {text}")
     return "\n".join(lines)

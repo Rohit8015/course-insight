@@ -16,15 +16,19 @@ import analytics as A
 import evaluate as E
 import moodle as M
 import prompts as P
+import data_gen
 import report
-from config import DEFAULT_COURSE, CourseError, list_courses, load_course
+import yaml
+from config import RULES as RULES_DEFAULT
+from config import (BUILT_IN, DEFAULT_COURSE, CourseError, auto_demo, check_course_dict, course_to_dict,
+                    delete_course, list_courses, load_course, preread_rules, save_course)
 from llm import DEFAULT_MODELS, LLM, LLMError, key_from_env
 
 st.set_page_config(page_title="Course Insight", page_icon="📊", layout="wide")
 ACC, INK, MUTED = "#ff4a1c", "#141110", "#8c8480"
 HEAT = [[0, ACC], [0.45, "#ffb199"], [0.7, "#fbe9e3"], [1, "#ffffff"]]
 HERE = Path(__file__).parent
-PAGES = ["Faculty dashboard", "Student view", "Topic mapping", "Ask about the class", "How it works"]
+PAGES = ["Faculty dashboard", "Student view", "Topic mapping", "Ask about the class", "Course setup", "How it works"]
 ROLE_PAGES = {"Faculty": PAGES, "Student": ["Student view", "How it works"]}
 SOURCES = ["Sample data", "Upload five CSV files", "Upload Moodle exports"]
 
@@ -37,6 +41,8 @@ ss.setdefault("student", None)
 ss.setdefault("map_rows", None)
 ss.setdefault("loaded", None)
 COURSES = list_courses()
+if ss.get("next_course") in COURSES:          # set by Course setup after saving or importing a course
+    ss.course_code = ss.pop("next_course")
 if ss.get("course_code") not in COURSES:
     ss.course_code = DEFAULT_COURSE if DEFAULT_COURSE in COURSES else COURSES[0]
 RULE_KEYS = {"rule_target": "target", "rule_weak_below": "weak_below", "rule_preread_very_low": "preread_very_low"}
@@ -112,12 +118,222 @@ with st.sidebar:
     rules = {"target": ss.rule_target, "weak_below": ss.rule_weak_below, "preread_very_low": ss.rule_preread_very_low}
 
 
+# ---------------- Course setup (faculty) ----------------
+# Rendered before any data is loaded, so a course can be set up before it has data.
+TOPIC_COLS = ["id", "short", "name", "sessions", "quiz", "not_yet_taught", "readings", "keywords", "key_ideas"]
+
+
+def topics_frame(course) -> pd.DataFrame:
+    if course is None:
+        rows = [{"id": f"T{i}", "short": "", "name": "", "sessions": f"Sessions {2 * i - 1}–{2 * i}",
+                 "quiz": q, "not_yet_taught": i == 4, "readings": "", "keywords": "", "key_ideas": ""}
+                for i, q in [(1, "Quiz 1"), (2, "Quiz 1"), (3, "Quiz 2"), (4, "")]]
+    else:
+        rows = [{"id": t["id"], "short": t["short"], "name": t["name"], "sessions": t["sessions"], "quiz": t.get("quiz") or "",
+                 "not_yet_taught": bool(t.get("pending")),
+                 "readings": "; ".join(f"{n} | {u}" if u else n for n, u in t["readings"]),
+                 "keywords": ", ".join(t.get("keywords", [])), "key_ideas": "; ".join(t.get("key_ideas", []))}
+                for t in course.topics]
+    return pd.DataFrame(rows, columns=TOPIC_COLS)
+
+
+def frame_to_topics(df: pd.DataFrame) -> list[dict]:
+    def text(v):
+        return "" if v is None or (isinstance(v, float) and pd.isna(v)) else str(v).strip()
+    topics = []
+    for r in df.to_dict("records"):
+        if not any(text(r.get(c)) for c in ("id", "short", "name")):
+            continue                                  # skip empty rows
+        readings = []
+        for part in text(r.get("readings")).split(";"):
+            if part.strip():
+                title, _, url = part.partition("|")
+                readings.append({"title": title.strip(), **({"url": url.strip()} if url.strip() else {})})
+        topics.append({"id": text(r.get("id")), "short": text(r.get("short")), "name": text(r.get("name")),
+                       "sessions": text(r.get("sessions")), "quiz": text(r.get("quiz")) or None,
+                       **({"pending": True} if bool(r.get("not_yet_taught")) else {}),
+                       "readings": readings,
+                       "keywords": [k.strip() for k in text(r.get("keywords")).split(",") if k.strip()],
+                       "key_ideas": [k.strip() for k in text(r.get("key_ideas")).split(";") if k.strip()]})
+    return topics
+
+
+def assessments_frame(course) -> pd.DataFrame:
+    rows = ([{"component": a, "when": w, "weight": wt, "status": st_} for a, w, wt, st_ in course.assessments]
+            if course is not None else
+            [{"component": "Class work", "when": "All sessions", "weight": 20, "status": "Ongoing"},
+             {"component": "Quiz 1", "when": "", "weight": 10, "status": "Done"},
+             {"component": "Quiz 2", "when": "", "weight": 10, "status": "Done"},
+             {"component": "End term", "when": "End-term week", "weight": 30, "status": "Upcoming"}])
+    return pd.DataFrame(rows, columns=["component", "when", "weight", "status"])
+
+
+def finish_save(c, generated: bool, message: str):
+    """After a course is saved: optionally build its test data, switch to it, and say what to do next."""
+    if generated:
+        data_gen.generate(course=c)
+        data_gen.to_moodle(course=c)
+    st.cache_data.clear()
+    ss.next_course, ss.course_loaded = c.code, None
+    ss.flash = (f"{message} It is now selected in the sidebar. "
+                + ("Test data was generated: open the Faculty dashboard or Student view to check the analysis."
+                   if generated else "Load its exports in the sidebar, then open the Faculty dashboard to check the analysis."))
+    st.rerun()
+
+
+def page_course_setup():
+    st.title("Course setup")
+    st.write("Add a course, or change the topics, readings and assessments of one. Each course is saved as "
+             "`courses/<code>.yaml` and appears in the course selector. To check the analysis, tick *Generate test "
+             "data* (made-up students, no real records) or load the course's own exports in the sidebar.")
+    if ss.get("flash"):
+        st.success(ss.pop("flash"))
+    tab_edit, tab_file = st.tabs(["Add or edit a course", "Import, export or delete"])
+
+    with tab_edit:
+        target = st.selectbox("Course", ["New course"] + COURSES, key="setup_target",
+                              format_func=lambda c: c if c == "New course" else load_course(c).label)
+        new = target == "New course"
+        base = None if new else load_course(target)
+        with st.form(f"course_form_{target}"):
+            c1, c2 = st.columns([1, 2])
+            code = c1.text_input("Course code", value="" if new else base.code, disabled=not new,
+                                 placeholder="e.g. MKT501", help="Letters, digits, '-' or '_'. Used as the file name.")
+            name = c2.text_input("Course name", value="" if new else base.info["name"])
+            c1, c2, c3 = st.columns(3)
+            programme = c1.text_input("Programme", value="" if new else base.info.get("programme", ""))
+            as_of = c2.text_input("Data as of", value="" if new else base.info.get("as_of", ""),
+                                  placeholder="e.g. after Session 10 of 20")
+            sessions_done = c3.number_input("Sessions so far", 1, 60,
+                                            value=int((base.info.get("sessions_done") if base else None) or 10))
+            c1, c2, c3 = st.columns([2, 1, 1])
+            upcoming = c1.text_input("What comes next (shown to the AI)", value="" if new else base.upcoming,
+                                     placeholder="e.g. Sessions 11–12 (pricing), group project, end-term worth 30%")
+            final_name = c2.text_input("Final assessment", value="end-term" if new else base.final_assessment,
+                                       help="Named in student notes, e.g. 'end-term' or 'final project'.")
+            final_weight = c3.number_input("Its weight (%)", 0, 100,
+                                           value=int((base.rules if base else RULES_DEFAULT)["end_term_weight"]))
+            st.markdown("**Topics** · one row per topic. *Quiz*: the quiz that tests it, ending in a number "
+                        "(e.g. Quiz 1), blank for class work only. *Readings*: `title | link`, separated by `;`. "
+                        "*Keywords* (comma-separated) drive tagging without AI; *key ideas* (`;`-separated) feed the "
+                        "recap planner.")
+            topics_df = st.data_editor(
+                topics_frame(base), num_rows="dynamic", hide_index=True, width="stretch", key=f"topics_{target}",
+                column_config={"id": st.column_config.TextColumn("Id", width="small", required=True),
+                               "short": st.column_config.TextColumn("Short name", width="small"),
+                               "name": st.column_config.TextColumn("Topic name", width="medium"),
+                               "sessions": st.column_config.TextColumn("Sessions", width="small"),
+                               "quiz": st.column_config.TextColumn("Quiz", width="small"),
+                               "not_yet_taught": st.column_config.CheckboxColumn("Not yet taught"),
+                               "readings": st.column_config.TextColumn("Readings", width="large"),
+                               "keywords": st.column_config.TextColumn("Keywords", width="medium"),
+                               "key_ideas": st.column_config.TextColumn("Key ideas", width="large")})
+            st.markdown("**Assessments**")
+            assess_df = st.data_editor(
+                assessments_frame(base), num_rows="dynamic", hide_index=True, width="stretch", key=f"assess_{target}",
+                column_config={"weight": st.column_config.NumberColumn("Weight (%)", min_value=0, max_value=100)})
+            locked = not new and target in BUILT_IN and bool(base.demo)
+            gen = st.checkbox("Generate test data for this course (made-up students) so the analysis can be checked now",
+                              value=new, disabled=locked,
+                              help="Built-in demo courses keep their own test data." if locked else
+                                   "Writes quiz answers, class work and pre-read activity for made-up students. "
+                                   "Replaces any test data this course already has.")
+            c1, c2 = st.columns(2)
+            n_students = c1.number_input("Test students", 10, 120, 40, disabled=locked)
+            n_teams = c2.number_input("Teams", 2, 30, 8, disabled=locked)
+            submitted = st.form_submit_button("Save course", type="primary")
+        if submitted:
+            topics = frame_to_topics(topics_df)
+            raw = {"code": (code if new else base.code).strip(), "name": name.strip(), "programme": programme.strip(),
+                   "as_of": as_of.strip(), "sessions_done": int(sessions_done), "upcoming": upcoming.strip(),
+                   "final_assessment": final_name.strip() or "end-term",
+                   **({"sample_dir": course_to_dict(base)["sample_dir"]} if base else {}),
+                   "topics": topics,
+                   "assessments": [{"component": str(r["component"]).strip(), "when": "" if pd.isna(r["when"]) else str(r["when"]),
+                                    "weight": 0 if pd.isna(r["weight"]) else int(r["weight"]),
+                                    "status": "" if pd.isna(r["status"]) else str(r["status"])}
+                                   for r in assess_df.to_dict("records") if str(r.get("component") or "").strip() not in ("", "nan")]}
+            # Keep the course's rule overrides; scale pre-read thresholds to its number of sessions.
+            rules_now = {**((course_to_dict(base).get("rules") or {}) if base is not None else {}),
+                         **preread_rules(int(sessions_done)), "end_term_weight": int(final_weight)}
+            overrides = {k: v for k, v in rules_now.items() if RULES_DEFAULT.get(k) != v}
+            if overrides:
+                raw["rules"] = overrides
+            if gen and not locked:
+                raw["demo"] = auto_demo(topics, int(n_students), int(n_teams))
+            elif base is not None and base.demo:
+                raw["demo"] = base.demo
+            errs = check_course_dict(raw)
+            if gen and not locked and not raw["demo"]["questions"]:
+                errs.append("To generate test data, give at least one taught topic a quiz.")
+            if errs:
+                st.error("The course was not saved:\n\n" + "\n".join(f"- {e}" for e in errs))
+            else:
+                try:
+                    c = save_course(raw, overwrite=not new)
+                except CourseError as e:
+                    st.error(str(e))
+                else:
+                    finish_save(c, gen and not locked, f"Saved {c.label}.")
+
+    with tab_file:
+        st.subheader("Export")
+        st.caption("Download a course file to keep it, share it, or add it to the repository's `courses/` folder.")
+        st.download_button(f"Download {C.code}.yaml", yaml.safe_dump(course_to_dict(C), sort_keys=False, allow_unicode=True),
+                           f"{C.code}.yaml", "text/yaml")
+        st.subheader("Import")
+        up = st.file_uploader("Course file (.yaml)", type=["yaml", "yml"], key="course_upload")
+        if up is not None:
+            try:
+                raw = yaml.safe_load(up.getvalue().decode("utf-8")) or {}
+                errs = check_course_dict(raw) if isinstance(raw, dict) else ["The file is not a course file."]
+            except (yaml.YAMLError, UnicodeDecodeError) as e:
+                raw, errs = {}, [f"The file could not be read: {e}"]
+            if errs:
+                st.error("This course file has problems:\n\n" + "\n".join(f"- {e}" for e in errs))
+            else:
+                exists = raw["code"].strip() in COURSES
+                over = st.checkbox(f"Replace the existing course {raw['code']}", value=False) if exists else False
+                if st.button(f"Import {raw['code']} · {raw['name']}", type="primary", disabled=exists and not over):
+                    try:
+                        c = save_course(raw, overwrite=over)
+                    except CourseError as e:
+                        st.error(str(e))
+                    else:
+                        finish_save(c, bool(c.demo.get("questions")) and not (c.sample_dir / "students.csv").exists(),
+                                    f"Imported {c.label}.")
+        st.subheader("Delete")
+        removable = [c for c in COURSES if c not in BUILT_IN]
+        if not removable:
+            st.caption("Only courses added here can be deleted; the built-in demo courses stay.")
+        else:
+            gone = st.selectbox("Course to delete", removable, format_func=lambda c: load_course(c).label)
+            sure = st.checkbox(f"Yes, delete {gone}. Its course file is removed; its data files are kept.")
+            if st.button("Delete course", disabled=not sure):
+                delete_course(gone)
+                st.cache_data.clear()
+                if ss.course_code == gone:
+                    ss.next_course = DEFAULT_COURSE
+                ss.course_loaded = None
+                ss.flash = f"Deleted {gone}."
+                st.rerun()
+    st.caption("On Streamlit Community Cloud, courses added here last until the app restarts. Download the course "
+               "file and add it to `courses/` in the repository to keep it.")
+
+
+if ss.page == "Course setup":
+    page_course_setup()
+    st.stop()
+
+
 # ---------------- Data ----------------
 @st.cache_data(show_spinner=False)
 def load_sample(code: str):
     c = load_course(code)
     if not (c.sample_dir / "students.csv").exists():
-        import data_gen
+        if not c.demo.get("questions"):
+            raise A.DataError("this course has no test data yet. Upload its exports in the sidebar, or open "
+                              "Course setup and save the course with 'Generate test data' ticked.")
         data_gen.generate(course=c)
     return A.load_folder(c.sample_dir), []
 
@@ -126,7 +342,6 @@ def load_sample(code: str):
 def load_sample_moodle(code: str):
     c = load_course(code)
     if not c.moodle_sample_dir.exists():
-        import data_gen
         load_sample(code)
         data_gen.to_moodle(course=c)
     return M.convert([(p.name, pd.read_csv(p, dtype=str)) for p in sorted(c.moodle_sample_dir.glob("*.csv"))], c)
@@ -220,7 +435,8 @@ def ai_block(key: str, rule_text: str, system: str, facts: dict, button: str = "
 
 
 def readings_md(topic: dict) -> str:
-    return "\n".join(f"- [{n}]({u})" if u else f"- {n}" for n, u in topic["readings"])
+    return ("\n".join(f"- [{n}]({u})" if u else f"- {n}" for n, u in topic["readings"])
+            or f"- No readings listed; use the class notes from {topic['sessions']}.")
 
 
 def topic_label(t: str) -> str:
@@ -414,9 +630,9 @@ def page_student():
             st.plotly_chart(topic_bars(mine, highlight=[f["topic_id"] for f in focus],
                                        vline=(rules["target"], f"Target {rules['target']}%")), width="stretch")
     with right:
-        st.subheader("Focus before the end-term")
+        st.subheader(f"Focus before the {C.final_assessment}")
         st.caption(f"Topics under the {rules['target']}% target, biggest gap first. "
-                   f"The end-term carries {RULES['end_term_weight']}% of the grade and covers every topic.")
+                   f"The {C.final_assessment} carries {RULES['end_term_weight']}% of the grade and covers every topic.")
         if not focus:
             st.success("You are at or above the target in every topic assessed so far.")
         for i, f in enumerate(focus, 1):
@@ -424,7 +640,7 @@ def page_student():
             with st.container(border=True):
                 st.markdown(f"**{i}. {t['name']}** · {t['sessions']}")
                 st.caption(f"You {f['you']}%" + (f" · class {f['class']}%" if compare else "") + " · "
-                           + (f"tested in {t['quiz']} and the end-term" if t.get("quiz") else "class work only so far"))
+                           + (f"tested in {t['quiz']} and the {C.final_assessment}" if t.get("quiz") else "class work only so far"))
                 st.markdown(readings_md(t))
         nxt = C.next_topic
         if nxt:
@@ -594,6 +810,7 @@ def page_how():
 - **Focus list**: topics under the {rules['target']}% target, ranked by the gap to target plus half the gap to the class average.
 - **Topic trend**: the class score on each topic's tagged questions, per quiz, in course order.
 - **Recap plan**: a {sum(m for _, m in RECAP_BLOCKS)}-minute outline in fixed blocks ({", ".join(f"{p.split(':')[0].lower()} {m} min" for p, m in RECAP_BLOCKS)}), written from the topic, its key ideas and readings (from the course file) and class numbers only. The AI may add a worked example and a practice question, but no numbers that are not in the data.
+- **Course setup** (faculty only): add or edit a course, generate test data for it and check the analysis. Pre-read thresholds scale with the sessions taught. Courses added in the hosted app are lost on restart unless the course file is downloaded and added to `courses/`.
 - **Topic tags** confirmed in Topic mapping are saved to `data/tags/{C.code}.csv` and loaded at start.
 - **PDF summary**: the faculty dashboard downloads one A4 page with the key numbers, the summary shown on screen (an AI draft only if it passed the number check), topic mastery and the flagged students with reasons.
 - **Student view** shows only the student's own numbers. Class comparison is a toggle, off by default. The *Role* switch is a stub for the LMS login: the student role sees only the student view and this page, with no flags.

@@ -112,7 +112,7 @@ def score(case: dict, text: str) -> dict:
         out["no_comparison"] = not COMPARISON.search(text)
     if "names" in exp:
         out["no_names"] = not any(n.lower() in low for n in exp["names"])
-    if "readings" in exp:
+    if exp.get("readings"):                                  # topics with no listed readings skip this check
         out["reading_named"] = any(_mentions_reading(text, r) for r in exp["readings"])
     out["passed"] = all(v for c, v in out.items() if c in CHECKS and v is not None)
     return out
