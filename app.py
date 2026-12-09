@@ -45,7 +45,7 @@ if ss.get("next_course") in COURSES:          # set by Course setup after saving
     ss.course_code = ss.pop("next_course")
 if ss.get("course_code") not in COURSES:
     ss.course_code = DEFAULT_COURSE if DEFAULT_COURSE in COURSES else COURSES[0]
-RULE_KEYS = {"rule_target": "target", "rule_weak_below": "weak_below", "rule_preread_very_low": "preread_very_low"}
+RULE_KEYS = {"rule_target": "target", "rule_weak_below": "weak_below", "rule_preread_low": "preread_low"}
 for k, v in {"role": "Faculty", "source": SOURCES[0], "moodle_sample": True, "compare": False, "course_code": ss.course_code,
              **{key: None for key in RULE_KEYS}}.items():
     ss.setdefault(k, v)
@@ -114,8 +114,10 @@ with st.sidebar:
         with st.expander("Rules"):
             st.slider("Focus-list target (%)", 50, 90, step=5, key="rule_target")
             st.slider("Weak topic: below (%)", 30, 70, step=5, key="rule_weak_below")
-            st.slider("Flag if pre-reads opened fewer than", 2, 12, key="rule_preread_very_low")
-    rules = {"target": ss.rule_target, "weak_below": ss.rule_weak_below, "preread_very_low": ss.rule_preread_very_low}
+            st.slider("Warning sign: pre-reads opened fewer than", 2, 14, key="rule_preread_low",
+                      help="Low pre-read opens count as one warning sign. They never flag a student on their own: "
+                           "the LMS cannot see downloaded files or shared notes.")
+    rules = {"target": ss.rule_target, "weak_below": ss.rule_weak_below, "preread_low": ss.rule_preread_low}
 
 
 # ---------------- Course setup (faculty) ----------------
@@ -419,6 +421,12 @@ def ai_block(key: str, rule_text: str, system: str, facts: dict, button: str = "
         box.caption("Auto text · written by rules from the computed numbers")
         box.markdown(rule_text)
         shown = (rule_text, "Written by rules from the computed numbers")
+    with box.expander("Show the data behind this text"):
+        st.caption("These are the only numbers the text was written from. All of them come from the rules in "
+                   "analytics.py; the AI never calculates.")
+        st.dataframe(A.facts_table(facts), hide_index=True, width="stretch",
+                     column_config={"Fact": st.column_config.TextColumn(width="medium"),
+                                    "Value": st.column_config.TextColumn(width="medium")})
     c1, c2 = box.columns([1, 1])
     if c1.button(button, key=f"btn_{key}", disabled=not llm.available, type="primary",
                  help=None if llm.available else "Add an API key in the sidebar to use AI"):
@@ -548,7 +556,9 @@ def page_faculty():
         ai_block(f"recap_{tid}", A.recap_rule(facts), P.RECAP_SYSTEM, facts, button="Draft with AI", max_tokens=900)
 
     st.subheader(f"Students who may need support ({len(res.flagged)})")
-    st.caption("Suggestions for your review, with the reasons shown. Nothing is sent to students automatically.")
+    st.caption("Suggestions for your review, with the reasons shown. Nothing is sent to students automatically. "
+               "Pre-read counts show only files opened on the LMS (not downloads or shared notes), so they never "
+               "flag a student on their own.")
     cols = st.columns(3)
     for i, (_, s) in enumerate(res.flagged.iterrows()):
         with cols[i % 3].container(border=True):
@@ -607,6 +617,8 @@ def page_student():
     st.title(s["name"])
     if not faculty:
         st.caption("You see only your own progress. Your instructor sees the class view." + TEST_NOTE)
+    st.info("Based on your quizzes and class work so far. It shows where to focus next, not how capable you are: "
+            "one quiz is one data point.", icon="🧭")
     compare = st.toggle("Compare with the class", key="compare",
                         help="Off by default. Many students prefer to track their own progress rather than rank "
                              "against peers (Rets et al., 2021).")
@@ -815,12 +827,14 @@ def page_how():
 - **Topics** are the {len(TOPICS)} topics in the course outline, set in `courses/{C.code}.yaml`. Each course has its own file; pick the course at the top of the sidebar.
 - **Mastery** = {int(RULES['quiz_weight']*100)}% from quiz questions tagged to the topic + {100-int(RULES['quiz_weight']*100)}% from the team's class-work score. Topics with no tagged quiz questions use class work only. A student who missed a quiz keeps their class-work score for its topics.
 - **Weak topic**: under {rules['weak_below']}% and at least {RULES['weak_gap']} points under the class average, on topics with tagged quiz questions.
-- **Support flag** when any of: {RULES['flag_many_weak']}+ weak topics with overall under {RULES['flag_many_weak_overall']}%; fewer than {rules['preread_very_low']} pre-reads opened; or two warning signs (several weak topics, under {RULES['preread_low']} pre-reads, {RULES['late_warn']}+ late submissions, a {RULES['quiz_drop']}-point quiz drop) with overall under {RULES['flag_two_signs_overall']}%.
+- **Support flag** when any of: {RULES['flag_many_weak']}+ weak topics with overall under {RULES['flag_many_weak_overall']}%; or two warning signs (several weak topics, under {rules['preread_low']} pre-reads opened, {RULES['late_warn']}+ late submissions, a {RULES['quiz_drop']}-point quiz drop) with overall under {RULES['flag_two_signs_overall']}%.
 - **Focus list**: topics under the {rules['target']}% target, ranked by the gap to target plus half the gap to the class average.
 - **Topic trend**: the class score on each topic's tagged questions, per quiz, in course order.
 - **Recap plan**: a {sum(m for _, m in RECAP_BLOCKS)}-minute outline in fixed blocks ({", ".join(f"{p.split(':')[0].lower()} {m} min" for p, m in RECAP_BLOCKS)}), written from the topic, its key ideas and readings (from the course file) and class numbers only. The AI may add a worked example and a practice question, but no numbers that are not in the data.
 - **Course setup** (faculty only): add or edit a course, generate test data for it and check the analysis. Pre-read thresholds scale with the sessions taught. Courses added in the hosted app are lost on restart unless the course file is downloaded and added to `courses/`.
 - **Topic tags** confirmed in Topic mapping are saved to `data/tags/{C.code}.csv` and loaded at start.
+- **Engagement** (pre-reads opened on the LMS) is context, not evidence of study: files can be downloaded once or notes shared. Low pre-reads count as one warning sign and never flag a student on their own (`engagement_alone_flags` in config).
+- **Show the data**: every text, rule-based or AI, has a *Show the data behind this text* panel listing the facts it was written from.
 - **Output check**: every number in an AI text, written as digits or as words ("fifty-eight percent"), must appear in the facts the AI was given. If one does not, the text is flagged and the rule-based text is used.
 - **PDF summary**: the faculty dashboard downloads one A4 page with the key numbers, the summary shown on screen (an AI draft only if it passed the number check), topic mastery and the flagged students with reasons.
 - **Student view** shows only the student's own numbers. Class comparison is a toggle, off by default. The *Role* switch is a stub for the LMS login: the student role sees only the student view and this page, with no flags.

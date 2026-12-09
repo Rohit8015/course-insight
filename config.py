@@ -26,7 +26,10 @@ RULES = {
     "weak_gap": 12,               # ... if it is also this many points under the class average
     "target": 70,                 # focus list target for each topic
     "preread_low": 8,             # fewer than this many pre-reads opened is a warning sign
-    "preread_very_low": 6,        # fewer than this many raises a flag on its own
+    "preread_very_low": 6,        # fewer than this many raises a flag on its own, only if engagement_alone_flags
+    # Interviews (Dec 2026): faculty and students warned that LMS opens are a weak signal (files are downloaded once,
+    # notes are shared), so by default engagement alone never flags a student; it only adds a warning sign.
+    "engagement_alone_flags": False,
     "late_warn": 2,               # late class-work submissions that count as a warning sign
     "quiz_drop": 30,              # points fallen between quizzes that count as a warning sign
     "flag_many_weak": 4,          # weak topics that raise a flag ...

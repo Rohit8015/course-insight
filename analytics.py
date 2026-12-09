@@ -252,8 +252,10 @@ def compute(data: dict[str, pd.DataFrame], tags: dict[str, str] | None = None, r
             rs.append(f"{row['late']} late class-work submissions")
         if "q1" in st.columns and "q2" in st.columns and row["q1"] - row["q2"] >= R["quiz_drop"]:
             rs.append(f"Quiz score fell from {row['q1']}% to {row['q2']}%")
+        # Engagement (pre-read opens) is a weak signal: files can be downloaded once or notes shared. By default it
+        # never flags a student on its own; it only counts as one warning sign next to a low score.
         flag = ((len(weak) >= R["flag_many_weak"] and row["overall"] < R["flag_many_weak_overall"])
-                or row["prereads"] < R["preread_very_low"]
+                or (R.get("engagement_alone_flags", False) and row["prereads"] < R["preread_very_low"])
                 or (len(rs) >= 2 and row["overall"] < R["flag_two_signs_overall"]))
         reasons.append(rs)
         flags.append(flag)
@@ -463,6 +465,36 @@ def _word_numbers(text: str) -> list[tuple[str, int]]:
         words = [w.lower() for w in (m["tens"], m["unit"], m["teen"], m["lone"]) if w]
         out.append((m.group(0), sum(_WORD_VALUE[w] for w in words)))
     return out
+
+
+def facts_table(facts: dict) -> pd.DataFrame:
+    """Flatten the facts an AI text was written from into two columns (Fact, Value) for display.
+
+    Faculty asked "how have you arrived at that number? Show me the data": this is the table behind every AI text.
+    """
+    rows = []
+
+    def walk(prefix: str, v):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                walk(f"{prefix} > {k}" if prefix else str(k), x)
+        elif isinstance(v, (list, tuple)) and v and all(isinstance(x, dict) for x in v):
+            for i, x in enumerate(v, 1):
+                key = next((k for k in ("topic", "name", "id") if x.get(k)), None)
+                walk(f"{prefix} > {x[key] if key else i}", {k: y for k, y in x.items() if k != key})
+        elif isinstance(v, (list, tuple)):
+            rows.append((prefix, ", ".join(str(x) for x in v) or "-"))
+        else:
+            rows.append((prefix, "-" if v is None else str(v)))
+
+    walk("", facts)
+
+    def label(path: str) -> str:       # "topics > Framing > class_average_pct" -> "class average (%) · Framing"
+        parts = [p.replace("_pct", " (%)").replace("_", " ") for p in path.split(" > ")]
+        return " · ".join([parts[-1]] + parts[1:-1]) if len(parts) > 2 else " · ".join(reversed(parts))
+
+    rows = [(label(f), v) for f, v in rows]
+    return pd.DataFrame(rows, columns=["Fact", "Value"])
 
 
 def check_numbers(text: str, facts: dict) -> list[str]:

@@ -27,7 +27,7 @@ real student or LMS records, and never commit real data.
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py                                     # http://localhost:8501
-python -m pytest -q                                      # 36 tests, all must pass
+python -m pytest -q                                      # 39 tests, all must pass
 python data_gen.py                                       # regenerate test data for every course (seeded, deterministic)
 python evaluate.py --provider None                       # AI eval harness (rules baseline); --provider Gemini --runs 5 with a key
 ```
@@ -81,7 +81,7 @@ class-work score. Topics without quiz questions use class work only. T8 (Session
 `page`, `tags` (question_id -> topic_id, confirmed by faculty, loaded from and saved to `data/tags/<code>.csv`), `reviewed` (set of flagged student ids), `ai_text` (cached AI outputs keyed by block + hash of
 facts), `chat`, `student`, `map_rows`, `loaded` (last data faculty loaded; reused by the student role), and widget
 keys kept alive while hidden: `role`, `source`, `moodle_sample`, `compare`, `rule_target`, `rule_weak_below`,
-`rule_preread_very_low`, and `next_course`/`flash` (set by Course setup before a rerun, applied before the course
+`rule_preread_low`, and `next_course`/`flash` (set by Course setup before a rerun, applied before the course
 selector is created). The Course setup page renders before data loads and ends with `st.stop()`; the Student role
 cannot open it.
 
@@ -93,7 +93,9 @@ cannot open it.
    It also reads numbers written as words (tens and teens always; one to nine only before percent/points/students).
 3. **Every AI feature has a rule-based fallback.** The app must run fully with no API key and must not crash on API errors.
 4. **People decide.** Flags are suggestions for faculty review; nothing is sent to students; nothing touches grades.
-5. **Explainable.** Every flag shows its reasons; thresholds live in `config.RULES`, not scattered in code.
+5. **Explainable.** Every flag shows its reasons; every text has a "Show the data behind this text" panel
+   (`analytics.facts_table`); thresholds live in `config.RULES`, not scattered in code. Pre-read opens never flag a
+   student on their own (`engagement_alone_flags: False`); faculty and student interviews called them a weak signal.
 6. **Student view:** lead with personal progress and recommendations. Research (Rets et al., 2021) shows students
    dislike peer comparison, so class comparison should stay optional.
 7. **No secrets in the repo.** Keys go in env vars or `.streamlit/secrets.toml`, which is gitignored.

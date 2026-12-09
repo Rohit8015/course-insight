@@ -25,7 +25,7 @@ from them in the same order.
 ## 2. Faculty dashboard (2 minutes) — screenshots 01 to 03
 
 - **Top tiles** (01): Quiz 1 at 70%, Quiz 2 at 62%, down 8 points. Weakest topic is **Validation** at 55%, with 31 of
-  60 below 50%. 8 students may need support.
+  60 below 50%. 7 students may need support.
 - **The banner:** "4 quiz questions have no topic tag." This is the root cause we found. Untagged questions are left
   out of topic mastery until someone tags them. (We fix this in step 4.)
 - **Summary:** point to the **Write with AI** text and the green line *"Output check passed: every number in this
@@ -34,6 +34,11 @@ from them in the same order.
   > If it makes one up, we show the rule-based text instead."
 - **Students who may need support** (02): each card gives its reasons, e.g. Tara P.: well below the class in 5 topics,
   opened 7 of 14 pre-reads. The **Reviewed** box is for the faculty member.
+- Open **Show the data behind this text** under the summary: the table of facts the text was written from.
+  > "Our faculty interviewee asked: *how have you arrived at that number? Show me the data.* This is the answer."
+- Pre-reads alone never flag a student.
+  > "Faculty told us a student who hasn't opened a file on the LMS may still have studied it, so engagement is
+  > context, not evidence."
   > "These are suggestions for review. Nothing is sent to students, and nothing touches grades."
 - **Recap plan** (03): a 10-minute outline for the weakest topic, in fixed time blocks, written from the topic, its
   key ideas, its readings and class numbers only.
@@ -41,7 +46,8 @@ from them in the same order.
 ## 3. Student view (1.5 minutes) — screenshots 04 and 11
 
 - Click **Open profile** on Tara P., or pick Student view.
-- Personal numbers first: overall 44%, Quiz 1 47%, Quiz 2 33%.
+- Personal numbers first: overall 44%, Quiz 1 47%, Quiz 2 33%. The note above them says this shows where to focus
+  next, not how capable the student is ("one bad quiz shouldn't define a student", from our faculty interview).
 - **Focus before the end-term**: topics under the 70% target, biggest gap first, each with the course readings.
 - Point to the **Compare with the class** toggle, which is **off by default**.
   > "Research (Rets et al., 2021) shows students dislike being ranked against peers, so comparison is opt-in."
@@ -64,9 +70,9 @@ from them in the same order.
 ## 6. Any course, not just ours (1.5 minutes) — screenshots 07, 09, 10, 12
 
 - Course selector: switch to **INF533-PPM-022 · AI and Analytics Foundation** (09). Different course, different
-  topics, one quiz so far, 8 of 50 flagged, weakest topic Prediction. Its student view (12) names the final
+  topics, one quiz so far, 5 of 50 flagged, weakest topic Prediction. Its student view (12) names the final
   component, the *final project and viva*, instead of an end-term.
-- Switch to **INF501-PPM-022 · Business Transformation in Digital Age** (10): 27 sessions, two quizzes, 16 of 60
+- Switch to **INF501-PPM-022 · Business Transformation in Digital Age** (10): 27 sessions, two quizzes, 11 of 60
   flagged.
 - Open **Course setup** (07):
   > "A faculty member adds a course from its outline: topics, sessions, readings, quizzes and weights. Tick *Generate

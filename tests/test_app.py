@@ -250,7 +250,7 @@ def test_pdf_is_one_page():
         assert pdf[:5] == b"%PDF-" and b"/Count 1" in pdf
     # Many flags and a long summary still fit on one page.
     c = config.load_course()
-    r = A.compute(DATA, course=c, rules={"preread_very_low": 13})
+    r = A.compute(DATA, course=c, rules={"preread_very_low": 13, "engagement_alone_flags": True})
     assert len(r.flagged) > 40
     pdf = report.faculty_pdf(r, "A long summary – with “quotes” and **bold**. " * 25, "AI draft ✅", False)
     assert b"/Count 1" in pdf
@@ -439,3 +439,38 @@ def test_comparison_check_ignores_class_notes():
     import evaluate as E
     assert not E.COMPARISON.search("Review the class notes from Sessions 6-7.")
     assert E.COMPARISON.search("You are above the class average.") and E.COMPARISON.search("ahead of the class.")
+
+
+def test_engagement_alone_never_flags_by_default():
+    import config
+    # Interviews: LMS opens miss downloads and shared notes, so low pre-reads alone must not flag a student.
+    c = config.load_course()
+    assert config.RULES["engagement_alone_flags"] is False
+    r = A.compute(DATA, course=c, rules={"preread_low": 15, "preread_very_low": 15})   # everyone is "low"
+    for _, s in r.flagged.iterrows():
+        other = [x for x in s["reasons"] if not x.startswith("Opened ")]
+        assert other or s["overall"] < c.rules["flag_many_weak_overall"], s["name"]
+    base = A.compute(DATA, course=c, rules={"preread_very_low": 15})
+    on = A.compute(DATA, course=c, rules={"preread_very_low": 15, "engagement_alone_flags": True})
+    assert len(on.flagged) == len(on.students) > len(base.flagged)
+
+
+def test_facts_table_lists_every_number():
+    import config
+    c = config.load_course()
+    r = A.compute(DATA, course=c)
+    sid = r.students["student_id"].iloc[0]
+    for facts in (A.cohort_facts(r), A.student_facts(r, sid)):
+        t = A.facts_table(facts)
+        assert list(t.columns) == ["Fact", "Value"] and len(t) > 5
+        # Every number the check accepts can be found in the table a faculty member sees.
+        shown = " ".join(t["Value"])
+        assert A.check_numbers(shown, facts) == []
+        assert not t["Fact"].str.contains("_").any()
+
+
+def test_app_shows_data_behind_text_and_gentle_framing():
+    at = _app(page="Faculty dashboard")
+    assert any(e.label == "Show the data behind this text" for e in at.expander)
+    at = _app(page="Student view")
+    assert any("not how capable you are" in i.value for i in at.info)

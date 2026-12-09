@@ -27,15 +27,17 @@ Faculty can add more from an outline. **All student data is generated test data.
 | **2. Every AI number is checked.** | `check_numbers` compares every number in the AI text with the facts, including numbers written as words (an early eval caught the model spelling numbers out). A text with an unsupported number is flagged on screen, and the rule-based text is used instead, including in the PDF. |
 | **3. Every AI feature has a rule-based fallback.** | Summaries, recap plans and tagging all have a rules version. The app runs fully with no API key and does not crash on API errors. |
 | **4. People decide.** | Flags are suggestions with a *Reviewed* box. Tags need faculty confirmation. Nothing is sent to students; nothing touches grades. |
-| **5. Explainable.** | Every flag lists its reasons. All thresholds live in one config file and are written out on the *How it works* page. |
-| **6. Students see their own progress first.** | Class comparison is a toggle, off by default (students dislike peer ranking; Rets et al., 2021). The student role sees no flags and no other students. |
+| **5. Explainable.** | Every flag lists its reasons. Every text, rule-based or AI, has a *Show the data behind this text* panel listing the facts it was written from. All thresholds live in one config file and are written out on the *How it works* page. |
+| **6. Students see their own progress first.** | Class comparison is a toggle, off by default (students dislike peer ranking; Rets et al., 2021; our student interviewee preferred comparison with their own past results). The view says it shows where to focus next, not how capable the student is. The student role sees no flags and no other students. |
 | **7. No secrets, no real data.** | API keys live in a gitignored file or the host's secret store. The code never downloads or scrapes LMS records. |
 
 ## Key rules behind the numbers
 
 - **Mastery** of a topic = 75% from quiz questions tagged to it + 25% from the team's class-work score.
-- **Support flag** when a student is well below the class in several topics, opens very few pre-reads, or shows two
-  warning signs (late work, a sharp quiz drop, low pre-reads) with a low overall score.
+- **Support flag** when a student is well below the class in several topics, or shows two warning signs (several
+  weak topics, late work, a sharp quiz drop, low pre-reads) with a low overall score. Pre-read opens never flag a
+  student on their own: the LMS cannot see downloaded files or shared notes (a point raised in our faculty and
+  student interviews).
 - **Focus list**: the student's topics under the 70% target, biggest gap first.
 
 ## Evaluation

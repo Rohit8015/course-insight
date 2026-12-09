@@ -48,6 +48,9 @@ view and *How it works*, with no flags and no data or rule settings.
 * The AI never sees raw records and never calculates. It receives computed, aggregated facts and only writes.
 * **Output check:** every number in an AI answer, written as digits or as words ("fifty-eight percent"), is matched against the facts. Any number not found is flagged on screen.
 * Support flags are suggestions for faculty review. Nothing is sent to students, and nothing touches grades.
+* **Show the data:** every summary has a *Show the data behind this text* panel with the facts it was written from.
+* Pre-read opens are context, not evidence: they count as one warning sign and never flag a student on their own
+  (the LMS cannot see downloads or shared notes).
 * Every AI feature falls back to rules if the AI is off or fails.
 * AI text is cached per set of facts, so changing rules or tags never leaves an old AI summary on screen.
 
