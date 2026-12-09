@@ -7,6 +7,8 @@ Students get a personal progress summary and a ranked focus list. The main demo 
 (INF501-PPM *Business Transformation in Digital Age*, INF533-PPM *AI and Analytics Foundation*), plus a made-up course
 (DEMO-BA101). Every course runs on generated test data only. No real student records are included.
 
+For the presentation: [demo script](docs/DEMO_SCRIPT.md) · [design note](docs/DESIGN_NOTE.md) · [screenshots](docs/screenshots/).
+
 ## Run it (about 5 minutes)
 
 ```bash
@@ -123,6 +125,7 @@ data/sample_moodle/ The same test data shaped like Moodle downloads
 data/<code>/        Test data for the other courses (sample/ and sample_moodle/)
 data/tags/          Topic tags confirmed in Topic mapping, one CSV per course (created on first save)
 tests/              python -m pytest -q
+docs/               Demo script, one-page design note, screenshots of every page
 ```
 
 ## Share a link (optional)

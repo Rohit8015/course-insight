@@ -43,7 +43,7 @@ topics:
     keywords: [precision, recall, false positive, false negative, threshold, decision design]
     key_ideas: [precision and recall in business terms, the cost of false positives and negatives, designing a decision rule]
   - id: A4
-    short: Segments & baskets
+    short: Segments
     name: Customer segments and market-basket analysis
     sessions: Sessions 6–7
     quiz: Quiz 1
@@ -51,7 +51,7 @@ topics:
     keywords: [segment, cluster, silhouette, elbow, association rule, cross-sell, co-purchase]
     key_ideas: [finding micro-segments, elbow and silhouette as confidence checks, association rules for cross-sell]
   - id: A5
-    short: Customer voice
+    short: Sentiment
     name: Customer voice, sentiment and topic modelling
     sessions: Session 8
     quiz: Quiz 1
@@ -76,7 +76,7 @@ topics:
     keywords: [semantic search, vector, embedding, rag, retrieval]
     key_ideas: [semantic versus keyword search, vector databases, retrieval-augmented generation]
   - id: A8
-    short: Reasoning & memory
+    short: Reasoning
     name: Reasoning AI and memory in AI systems
     sessions: Sessions 12–13
     quiz:

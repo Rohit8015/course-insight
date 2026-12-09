@@ -501,14 +501,15 @@ def page_faculty():
     weakest = A.weakest_topics(res)
     w1 = weakest[0]
     qa = list(res.quiz_avg.items())
-    k = st.columns(4)
+    k = st.columns(len(qa[:2]) + 2)                          # one tile per quiz so far (a one-quiz course has no gap)
     if qa:
         k[0].metric(f"{qa[0][0]} average", f"{qa[0][1]}%")
     if len(qa) > 1:
         k[1].metric(f"{qa[1][0]} average", f"{qa[1][1]}%", f"{qa[1][1] - qa[0][1]} points", delta_color="normal")
-    k[2].metric("Weakest topic", TOPIC_BY_ID[w1]["short"], f"{res.class_avg[w1]}% · {res.below_50[w1]} below 50%",
+    k = k[-2:]
+    k[0].metric("Weakest topic", TOPIC_BY_ID[w1]["short"], f"{res.class_avg[w1]}% · {res.below_50[w1]} below 50%",
                 delta_color="off", delta_arrow="off")
-    k[3].metric("May need support", f"{len(res.flagged)} of {N}", "for your review", delta_color="off", delta_arrow="off")
+    k[1].metric("May need support", f"{len(res.flagged)} of {N}", "for your review", delta_color="off", delta_arrow="off")
 
     left, right = st.columns([1.1, 1])
     with left:
@@ -595,9 +596,13 @@ def page_faculty():
 def page_student():
     faculty = role == "Faculty"
     label = "Viewing as student" if faculty else "Signed in as (test login stub)"
-    sid = st.selectbox(label, students.index, key="student",
+    # No widget key: the index comes from ss.student, so the box always shows the student on the page, even after
+    # the role, course or "Open profile" changes ss.student (a keyed box could show one name and render another).
+    ids = list(students.index)
+    sid = st.selectbox(label, ids, index=ids.index(ss.student),
                        format_func=lambda s: f"{students.at[s, 'name']} · {students.at[s, 'team']}" +
                                              (" (flagged)" if faculty and students.at[s, "flag"] else ""))
+    ss.student = sid
     s = students.loc[sid]
     st.title(s["name"])
     if not faculty:
@@ -605,14 +610,18 @@ def page_student():
     compare = st.toggle("Compare with the class", key="compare",
                         help="Off by default. Many students prefer to track their own progress rather than rank "
                              "against peers (Rets et al., 2021).")
-    k = st.columns(5)
+    quizzes = [q for q in ("q1", "q2") if q in s and pd.notna(s[q])]
+    k = st.columns(3 + len(quizzes))                          # one tile per quiz the student has a score for
     k[0].metric("Overall so far", f"{s['overall']}%",
                 f"{s['overall'] - res.overall_avg} vs class" if compare else None, delta_color="normal")
-    if "q1" in s and "q2" in s:
+    if "q1" in quizzes:
         k[1].metric("Quiz 1", f"{s['q1']}%")
+    if quizzes == ["q1", "q2"]:
         k[2].metric("Quiz 2", f"{s['q2']}%", f"{s['q2'] - s['q1']} points")
-    k[3].metric("Pre-reads opened", f"{s['prereads']} of {s['sessions']}")
-    k[4].metric("Late submissions", int(s["late"]))
+    elif quizzes == ["q2"]:
+        k[1].metric("Quiz 2", f"{s['q2']}%")
+    k[-2].metric("Pre-reads opened", f"{s['prereads']} of {s['sessions']}")
+    k[-1].metric("Late submissions", int(s["late"]))
 
     focus = A.focus_list(res, sid, rules=rules)
     left, right = st.columns([1.1, 1])

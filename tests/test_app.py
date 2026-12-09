@@ -392,3 +392,27 @@ def test_recap_without_readings_points_to_class_notes():
     assert A.check_numbers(text, facts) == []
     case = {"kind": "recap", "facts": facts, "expect": {"topic": ["prediction"], "readings": []}}
     assert E.score(case, text).get("reading_named") is None
+
+
+def test_student_picker_matches_page():
+    def picker(at, prefix):
+        return next(s for s in at.selectbox if s.label.startswith(prefix))
+
+    at = _app(page="Student view")                                          # faculty opens the first flagged student
+    box = picker(at, "Viewing")
+    assert box.format_func(box.value).startswith(at.title[0].value)
+    ids = A.load_folder(ROOT / "data" / "sample")["students"]["student_id"].tolist()
+    other = next(i for i in ids if i != box.value)
+    box.set_value(other).run()                                              # pick another student
+    assert at.session_state["student"] == other and at.title[0].value in box.format_func(other)
+    at.radio(key="role").set_value("Student").run()                         # switch role: box and page still agree
+    box = picker(at, "Signed in")
+    assert box.value == at.session_state["student"]
+    assert box.format_func(box.value).startswith(at.title[0].value)
+
+
+def test_one_quiz_course_shows_its_quiz():
+    at = _app(course_code="INF533-PPM-022", page="Student view")
+    assert "Quiz 1" in [m.label for m in at.metric] and "Quiz 2" not in [m.label for m in at.metric]
+    at = _app(course_code="INF533-PPM-022", page="Faculty dashboard")
+    assert [m.label for m in at.metric][:3] == ["Quiz 1 average", "Weakest topic", "May need support"]

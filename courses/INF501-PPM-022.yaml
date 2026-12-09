@@ -43,7 +43,7 @@ topics:
     keywords: [value chain, prioriti, transformation, ge, activities]
     key_ideas: [Porter's value chain and information flows, prioritising transformation projects with VRIO, why large transformations fail]
   - id: D3
-    short: Info economics
+    short: Info goods
     name: Information economics, versioning and lock-in
     sessions: Sessions 5–6
     quiz: Quiz 1
@@ -90,7 +90,7 @@ topics:
     keywords: [tam, utaut, usefulness, ease of use, acceptance, resist]
     key_ideas: [perceived usefulness and ease of use, the UTAUT constructs, interventions that raise acceptance]
   - id: D8
-    short: TOE/Institutions
+    short: Adoption
     name: Organisational adoption (TOE and institutional theory)
     sessions: Sessions 15–16
     quiz: Quiz 2

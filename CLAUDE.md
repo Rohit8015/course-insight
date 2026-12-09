@@ -27,7 +27,7 @@ real student or LMS records, and never commit real data.
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py                                     # http://localhost:8501
-python -m pytest -q                                      # 31 tests, all must pass
+python -m pytest -q                                      # 33 tests, all must pass
 python data_gen.py                                       # regenerate test data for every course (seeded, deterministic)
 python evaluate.py --provider None                       # AI eval harness (rules baseline); --provider Gemini --runs 5 with a key
 ```
